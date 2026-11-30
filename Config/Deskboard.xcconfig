@@ -1,19 +1,19 @@
 // ===========================================================
-//  Deskboard — konfigurasi build
-//  Ubah nilai di bawah ini sebelum menjalankan di iPhone.
+//  Deskboard (macOS) — konfigurasi build
+//  Ubah nilai di bawah ini sebelum build di Mac kamu.
 // ===========================================================
 
 // Prefix bundle ID milikmu, mis. com.namakamu
 BUNDLE_ID_PREFIX = com.example
 
-// Team ID Apple Developer (10 karakter, lihat developer.apple.com > Membership).
-// Boleh dikosongkan lalu pilih Team langsung di Xcode.
+// Team ID Apple Developer (10 karakter). Boleh dikosongkan lalu pilih Team di Xcode.
+// Widget macOS hanya muncul kalau app ditandatangani dengan Team.
 DEVELOPMENT_TEAM =
 
-// App Group dipakai bersama oleh app dan widget (data tugas, pomodoro, event).
-APP_GROUP_ID = group.$(BUNDLE_ID_PREFIX).deskboard
+// App Group di macOS memakai prefix Team ID (mis. ABCDE12345.com.namakamu.deskboard).
+APP_GROUP_ID = $(TeamIdentifierPrefix)$(BUNDLE_ID_PREFIX).deskboard
 
-// Google Calendar — buat OAuth Client ID tipe "iOS" di Google Cloud Console.
+// Google Calendar — buat OAuth Client ID tipe "iOS" (dipakai juga untuk macOS) di Google Cloud Console.
 // GOOGLE_CLIENT_ID          contoh: 1234567890-abcdefg.apps.googleusercontent.com
 // GOOGLE_REVERSED_CLIENT_ID contoh: com.googleusercontent.apps.1234567890-abcdefg
 GOOGLE_CLIENT_ID =

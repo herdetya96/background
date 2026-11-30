@@ -68,8 +68,8 @@ struct TodoEditorView: View {
                     }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(todo == nil ? "Tugas Baru" : "Edit Tugas")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Batal") { dismiss() }
@@ -81,6 +81,7 @@ struct TodoEditorView: View {
             }
             .onAppear(perform: load)
         }
+        .frame(minWidth: 460, minHeight: 480)
     }
 
     private func load() {

@@ -47,69 +47,49 @@ struct TodoWidgetView: View {
         case .systemSmall: return 3
         case .systemMedium: return 4
         case .systemLarge: return 8
-        case .accessoryRectangular: return 2
         default: return 3
         }
     }
 
     var body: some View {
-        switch family {
-        case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
-                Label("\(entry.remaining) tugas", systemImage: "checklist").font(.headline)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Tugas").font(.headline)
+                Spacer()
+                Text("\(entry.remaining)")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(.white.opacity(0.25), in: Capsule())
+            }
+            if entry.todos.isEmpty {
+                Spacer()
+                Text("Semua beres! 🎉").font(.subheadline)
+                Spacer()
+            } else {
                 ForEach(entry.todos.prefix(limit)) { todo in
-                    Text("◦ \(todo.title)").font(.caption).lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: 0) {
-                    Image(systemName: "checklist").font(.caption)
-                    Text("\(entry.remaining)").font(.title3.weight(.bold))
-                }
-            }
-        default:
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Tugas").font(.headline)
-                    Spacer()
-                    Text("\(entry.remaining)")
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.white.opacity(0.25), in: Capsule())
-                }
-                if entry.todos.isEmpty {
-                    Spacer()
-                    Text("Semua beres! 🎉").font(.subheadline)
-                    Spacer()
-                } else {
-                    ForEach(entry.todos.prefix(limit)) { todo in
-                        HStack(spacing: 8) {
-                            Button(intent: ToggleTodoIntent(todoID: todo.id)) {
-                                Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
-                                    .font(.body)
-                                    .foregroundStyle(todo.isHighPriority ? Color(hex: "FF8A80") : Color.white)
-                            }
-                            .buttonStyle(.plain)
-                            Text(todo.title).font(.subheadline).lineLimit(1)
-                            Spacer(minLength: 0)
-                            if family != .systemSmall, let due = todo.dueDate {
-                                Text(Fmt.relativeDue(due))
-                                    .font(.caption2)
-                                    .foregroundStyle(todo.isOverdue ? Color(hex: "FF8A80") : Color.white.opacity(0.7))
-                            }
+                    HStack(spacing: 8) {
+                        Button(intent: ToggleTodoIntent(todoID: todo.id)) {
+                            Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
+                                .font(.body)
+                                .foregroundStyle(todo.isHighPriority ? Color(hex: "FF8A80") : Color.white)
+                        }
+                        .buttonStyle(.plain)
+                        Text(todo.title).font(.subheadline).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if family != .systemSmall, let due = todo.dueDate {
+                            Text(Fmt.relativeDue(due))
+                                .font(.caption2)
+                                .foregroundStyle(todo.isOverdue ? Color(hex: "FF8A80") : Color.white.opacity(0.7))
                         }
                     }
-                    Spacer(minLength: 0)
                 }
-                if family == .systemLarge {
-                    Text("\(entry.doneToday) selesai hari ini").font(.caption).opacity(0.7)
-                }
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(.white)
+            if family == .systemLarge {
+                Text("\(entry.doneToday) selesai hari ini").font(.caption).opacity(0.7)
+            }
         }
+        .foregroundStyle(.white)
     }
 }
 
@@ -124,6 +104,6 @@ struct TodoWidget: Widget {
         }
         .configurationDisplayName("Tugas")
         .description("Lihat dan centang tugas langsung dari Home Screen.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

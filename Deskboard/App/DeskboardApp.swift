@@ -1,36 +1,96 @@
+import AppKit
 import GoogleSignIn
 import SwiftData
 import SwiftUI
-import WidgetKit
 
 @main
 struct DeskboardApp: App {
-    @StateObject private var router = AppRouter()
-    @StateObject private var pomodoro = PomodoroEngine()
-    @StateObject private var calendar = GoogleCalendarService()
-    @StateObject private var appearance = AppearanceStore()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @ObservedObject private var appState = AppState.shared
+    @ObservedObject private var pomodoro = PomodoroEngine.shared
 
     var body: some Scene {
-        WindowGroup {
-            RootView()
-                .environmentObject(router)
-                .environmentObject(pomodoro)
-                .environmentObject(calendar)
-                .environmentObject(appearance)
+        WindowGroup("Deskboard", id: AppState.mainWindowID) {
+            MainView()
+                .withDeskboardEnvironment()
+                .frame(minWidth: 900, minHeight: 600)
                 .onOpenURL { url in
                     if url.scheme == DeepLink.scheme {
-                        router.open(url)
-                    } else if calendar.isConfigured {
+                        appState.open(url)
+                    } else if GoogleCalendarService.shared.isConfigured {
                         _ = GIDSignIn.sharedInstance.handle(url)
                     }
                 }
-                .task { await calendar.restore() }
         }
-        .modelContainer(SharedModelContainer.shared)
+        .defaultSize(width: 1100, height: 720)
+        .commands { DeskboardCommands() }
+
+        MenuBarExtra {
+            MenuBarView()
+                .withDeskboardEnvironment()
+        } label: {
+            MenuBarLabel(engine: pomodoro)
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+                .withDeskboardEnvironment()
+                .frame(width: 520, height: 560)
+        }
     }
 }
 
-/// Shortcut Siri / Spotlight.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { @MainActor in
+            DesktopLayerController.shared.start()
+            await GoogleCalendarService.shared.restore()
+        }
+    }
+
+    /// Widget desktop tetap hidup walau jendela utama ditutup.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { @MainActor in
+            PomodoroEngine.shared.syncFromStore()
+            await GoogleCalendarService.shared.refreshUpcoming()
+        }
+    }
+}
+
+extension View {
+    /// Menyuntikkan semua store bersama + SwiftData container.
+    @MainActor
+    func withDeskboardEnvironment() -> some View {
+        self
+            .environmentObject(AppState.shared)
+            .environmentObject(PomodoroEngine.shared)
+            .environmentObject(GoogleCalendarService.shared)
+            .environmentObject(WallpaperService.shared)
+            .modelContainer(SharedModelContainer.shared)
+    }
+}
+
+struct DeskboardCommands: Commands {
+    @ObservedObject private var appState = AppState.shared
+    @ObservedObject private var pomodoro = PomodoroEngine.shared
+
+    var body: some Commands {
+        CommandMenu("Desktop") {
+            Toggle("Tampilkan widget di desktop", isOn: $appState.showDesktopWidgets)
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+            Toggle("Atur tata letak widget", isOn: $appState.isEditingDesktop)
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+            Divider()
+            Button(pomodoro.isRunning ? "Jeda Pomodoro" : "Mulai Pomodoro") { pomodoro.toggle() }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+        }
+    }
+}
+
+/// Shortcut Siri / Spotlight / app Shortcuts.
 struct DeskboardShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(

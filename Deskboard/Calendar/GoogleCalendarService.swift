@@ -1,7 +1,7 @@
 import Foundation
 import GoogleSignIn
+import AppKit
 import SwiftUI
-import UIKit
 import WidgetKit
 
 struct GoogleCalendarInfo: Identifiable, Hashable {
@@ -30,6 +30,8 @@ enum GoogleCalendarError: LocalizedError {
 /// Integrasi Google Calendar via Google Sign-In + Calendar REST API v3.
 @MainActor
 final class GoogleCalendarService: ObservableObject {
+    static let shared = GoogleCalendarService()
+
     static let scopes = [
         "https://www.googleapis.com/auth/calendar.readonly",
         "https://www.googleapis.com/auth/calendar.events"
@@ -42,6 +44,8 @@ final class GoogleCalendarService: ObservableObject {
     @Published var errorMessage: String?
 
     private let baseURL = URL(string: "https://www.googleapis.com/calendar/v3")!
+
+    private init() {}
 
     var isConfigured: Bool {
         guard let id = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String,
@@ -73,7 +77,11 @@ final class GoogleCalendarService: ObservableObject {
             errorMessage = GoogleCalendarError.notConfigured.errorDescription
             return
         }
-        guard let presenter = Self.topViewController() else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        guard let presenter = Self.presentingWindow() else {
+            errorMessage = "Buka jendela utama Deskboard dulu, lalu coba masuk lagi."
+            return
+        }
         do {
             let result = try await GIDSignIn.sharedInstance.signIn(
                 withPresenting: presenter,
@@ -267,13 +275,9 @@ final class GoogleCalendarService: ObservableObject {
         return data
     }
 
-    private static func topViewController() -> UIViewController? {
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }
-        var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
-        while let presented = top?.presentedViewController { top = presented }
-        return top
+    private static func presentingWindow() -> NSWindow? {
+        if let key = NSApp.keyWindow, !(key is DesktopWindow) { return key }
+        return NSApp.windows.first { $0.isVisible && $0.canBecomeKey && !($0 is DesktopWindow) }
     }
 }
 

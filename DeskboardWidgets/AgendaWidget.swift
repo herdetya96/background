@@ -58,26 +58,6 @@ struct AgendaWidgetView: View {
 
     var body: some View {
         switch family {
-        case .accessoryInline:
-            if let next = entry.events.first {
-                Text("\(next.isAllDay ? "" : Fmt.time(next.start) + " ")\(next.title)")
-            } else {
-                Text("Tidak ada acara")
-            }
-        case .accessoryRectangular:
-            if let next = entry.events.first {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(next.title).font(.headline).lineLimit(1)
-                    Text(next.occurs(on: entry.date) ? next.timeText : "\(Fmt.relativeDue(next.start)), \(next.timeText)")
-                        .font(.caption)
-                    if !next.isAllDay && next.start > entry.date {
-                        Text(next.start, style: .relative).font(.caption2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Label("Kosong hari ini", systemImage: "calendar")
-            }
         case .systemSmall:
             smallView
         default:
@@ -160,6 +140,6 @@ struct AgendaWidget: Widget {
         }
         .configurationDisplayName("Agenda")
         .description("Jadwal Google Calendar berikutnya & tugas hari ini.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

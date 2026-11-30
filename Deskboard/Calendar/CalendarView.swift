@@ -14,7 +14,7 @@ struct CalendarView: View {
     private let cal = Calendar.deskboard
 
     var body: some View {
-        ScrollView {
+        HStack(alignment: .top, spacing: 20) {
             VStack(spacing: 16) {
                 if !google.isSignedIn {
                     ConnectGoogleCard()
@@ -25,16 +25,20 @@ struct CalendarView: View {
                     eventDays: eventDays,
                     todoDays: todoDays,
                     onPrev: { changeMonth(by: -1) },
-                    onNext: { changeMonth(by: 1) }
+                    onNext: { changeMonth(by: 1) },
+                    onToday: goToToday
                 )
-                .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-
-                dayAgenda
+                .panelCard()
+                Spacer(minLength: 0)
             }
-            .padding(16)
+            .frame(minWidth: 380, idealWidth: 440, maxWidth: 520)
+
+            ScrollView {
+                dayAgenda
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .background(Color(.systemGroupedBackground))
+        .padding(20)
         .navigationTitle("Kalender")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -43,19 +47,18 @@ struct CalendarView: View {
                 } else if google.isSignedIn {
                     Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }
                 }
-                Button { showNewEvent = true } label: { Image(systemName: "plus.circle.fill") }
+                Button { showNewEvent = true } label: { Label("Acara baru", systemImage: "plus") }
                     .disabled(!google.isSignedIn)
+                    .help(google.isSignedIn ? "Tambah acara ke Google Calendar" : "Masuk Google dulu")
             }
         }
         .task(id: month) { await reload() }
         .onChange(of: google.isSignedIn) { _, _ in Task { await reload() } }
-        .refreshable { await reload() }
         .sheet(isPresented: $showNewEvent, onDismiss: { Task { await reload() } }) {
             EventEditorView(initialDate: selectedDay)
         }
         .sheet(item: $selectedEvent) { event in
             EventDetailView(event: event) { Task { await reload() } }
-                .presentationDetents([.medium, .large])
         }
         .alert("Google Calendar", isPresented: Binding(
             get: { google.errorMessage != nil },
@@ -91,8 +94,7 @@ struct CalendarView: View {
                 Text(google.isSignedIn ? "Tidak ada acara atau tugas." : "Tidak ada tugas di hari ini.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                    .panelCard()
             }
 
             ForEach(dayEvents) { event in
@@ -106,8 +108,8 @@ struct CalendarView: View {
                 Text("Tugas").font(.headline).padding(.top, 4)
                 ForEach(dayTodos) { todo in
                     TodoRow(todo: todo)
-                        .padding(12)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .panelCard()
                 }
             }
         }
@@ -142,6 +144,13 @@ struct CalendarView: View {
         }
     }
 
+    private func goToToday() {
+        withAnimation(.snappy) {
+            month = cal.startOfMonth(for: Date())
+            selectedDay = cal.startOfDay(for: Date())
+        }
+    }
+
     private func reload() async {
         guard google.isSignedIn else {
             monthEvents = []
@@ -161,6 +170,7 @@ struct MonthGridView: View {
     let todoDays: Set<Date>
     let onPrev: () -> Void
     let onNext: () -> Void
+    let onToday: () -> Void
 
     private let cal = Calendar.deskboard
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
@@ -171,11 +181,15 @@ struct MonthGridView: View {
                 Text(Fmt.date(month, "MMMM yyyy"))
                     .font(.title2.weight(.bold))
                 Spacer()
-                Button(action: onPrev) { Image(systemName: "chevron.left") }
-                    .padding(.trailing, 12)
-                Button(action: onNext) { Image(systemName: "chevron.right") }
+                ControlGroup {
+                    Button(action: onPrev) { Image(systemName: "chevron.left") }
+                        .keyboardShortcut(.leftArrow, modifiers: .command)
+                    Button("Hari ini", action: onToday)
+                    Button(action: onNext) { Image(systemName: "chevron.right") }
+                        .keyboardShortcut(.rightArrow, modifiers: .command)
+                }
+                .fixedSize()
             }
-            .font(.headline)
 
             LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
@@ -210,7 +224,7 @@ struct MonthGridView: View {
                 Text("\(cal.component(.day, from: day))")
                     .font(.callout.weight(isToday || isSelected ? .bold : .regular))
                     .foregroundStyle(isSelected ? Color.white : (isToday ? Color.red : (inMonth ? Color.primary : Color.secondary.opacity(0.5))))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background {
                         if isSelected {
                             Circle().fill(isToday ? Color.red : Color.accentColor)
@@ -251,9 +265,8 @@ struct EventRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .panelCard()
     }
 }
 
@@ -266,7 +279,7 @@ struct ConnectGoogleCard: View {
                 .font(.headline)
             Text(google.isConfigured
                  ? "Masuk dengan akun Google untuk menampilkan dan menambah jadwal langsung dari Deskboard."
-                 : "Isi GOOGLE_CLIENT_ID di Config/Deskboard.xcconfig dulu (lihat README) supaya bisa login Google.")
+                 : "Isi GOOGLE_CLIENT_ID & GOOGLE_REVERSED_CLIENT_ID di Config/Deskboard.xcconfig dulu (lihat README).")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Button {
@@ -279,8 +292,7 @@ struct ConnectGoogleCard: View {
             .buttonStyle(.borderedProminent)
             .disabled(!google.isConfigured)
         }
-        .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .panelCard()
     }
 }
 
@@ -295,7 +307,7 @@ struct EventDetailView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(event.title).font(.title2.weight(.bold))
@@ -321,11 +333,12 @@ struct EventDetailView: View {
                     Button("Hapus acara", role: .destructive) { confirmDelete = true }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle("Detail Acara")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Tutup") { dismiss() } }
             }
+            .frame(minWidth: 420, minHeight: 380)
             .confirmationDialog("Hapus acara ini dari Google Calendar?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Hapus", role: .destructive) {
                     Task {
@@ -340,31 +353,5 @@ struct EventDetailView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Calendar helpers
-
-extension Calendar {
-    func startOfMonth(for date: Date) -> Date {
-        self.date(from: dateComponents([.year, .month], from: date)) ?? startOfDay(for: date)
-    }
-
-    /// 42 hari (6 minggu) yang ditampilkan di grid bulan.
-    func monthGridDays(for month: Date) -> [Date] {
-        let first = startOfMonth(for: month)
-        let weekday = component(.weekday, from: first)
-        let leading = (weekday - firstWeekday + 7) % 7
-        guard let gridStart = date(byAdding: .day, value: -leading, to: first) else { return [] }
-        return (0..<42).compactMap { date(byAdding: .day, value: $0, to: gridStart) }
-    }
-
-    func monthGridRange(for month: Date) -> Range<Date> {
-        let days = monthGridDays(for: month)
-        guard let first = days.first, let last = days.last,
-              let end = date(byAdding: .day, value: 1, to: last) else {
-            return month..<month.addingTimeInterval(86_400 * 31)
-        }
-        return first..<end
     }
 }

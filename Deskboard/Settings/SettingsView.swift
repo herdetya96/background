@@ -1,52 +1,104 @@
-import PhotosUI
+import ServiceManagement
 import SwiftUI
 import UserNotifications
 
+/// Jendela Pengaturan (⌘,).
 struct SettingsView: View {
-    @EnvironmentObject private var google: GoogleCalendarService
-    @EnvironmentObject private var appearance: AppearanceStore
+    var body: some View {
+        TabView {
+            GeneralSettingsTab()
+                .tabItem { Label("Umum", systemImage: "gearshape") }
+            GoogleSettingsTab()
+                .tabItem { Label("Google", systemImage: "calendar") }
+            Form { PomodoroSettingsSection() }
+                .formStyle(.grouped)
+                .tabItem { Label("Pomodoro", systemImage: "timer") }
+        }
+    }
+}
 
-    @State private var wallpaperItem: PhotosPickerItem?
-    @State private var showExport = false
+private struct GeneralSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var launchError: String?
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Form {
-            googleSection
-            wallpaperSection
-            PomodoroSettingsSection()
-            notificationSection
-            Section("Tentang") {
-                LabeledContent("Versi", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-")
-                Text("Tambahkan widget Deskboard ke Home Screen / Lock Screen: tekan lama layar utama → tombol + → cari “Deskboard”.")
-                    .font(.footnote)
+            Section("Startup") {
+                Toggle("Buka Deskboard saat login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { _, enabled in
+                        do {
+                            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                            launchError = nil
+                        } catch {
+                            launchError = error.localizedDescription
+                            launchAtLogin = SMAppService.mainApp.status == .enabled
+                        }
+                    }
+                if let launchError {
+                    Text(launchError).font(.caption).foregroundStyle(.red)
+                }
+            }
+            Section("Widget desktop") {
+                Toggle("Tampilkan widget di desktop", isOn: $appState.showDesktopWidgets)
+                Picker("Lapisan", selection: $appState.layerMode) {
+                    ForEach(DesktopLayerMode.allCases) { Text($0.title).tag($0) }
+                }
+            }
+            Section("Notifikasi") {
+                switch notificationStatus {
+                case .authorized, .provisional:
+                    Label("Notifikasi pomodoro aktif", systemImage: "bell.badge.fill").foregroundStyle(.green)
+                case .denied:
+                    Button("Buka Pengaturan Sistem → Notifikasi") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                default:
+                    Button("Izinkan notifikasi") {
+                        Task {
+                            await PomodoroNotifier.requestAuthorization()
+                            await refreshNotifications()
+                        }
+                    }
+                }
+            }
+            Section("Widget macOS") {
+                Text("Widget Deskboard juga tersedia di Notification Center dan bisa ditaruh di desktop (macOS Sonoma ke atas): klik kanan desktop → Edit Widget → cari “Deskboard”.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Pengaturan")
-        .sheet(isPresented: $showExport) { WallpaperExportView() }
-        .task { await refreshNotificationStatus() }
-        .onChange(of: wallpaperItem) { _, item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    appearance.useImage(data: data)
-                }
-                wallpaperItem = nil
-            }
-        }
+        .formStyle(.grouped)
+        .task { await refreshNotifications() }
     }
 
-    private var googleSection: some View {
-        Section {
+    private func refreshNotifications() async {
+        notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+}
+
+private struct GoogleSettingsTab: View {
+    @EnvironmentObject private var google: GoogleCalendarService
+
+    var body: some View {
+        Form {
             if google.isSignedIn {
-                LabeledContent("Akun", value: google.email ?? "-")
-                if let sync = EventCache.lastSync {
-                    LabeledContent("Sinkron terakhir", value: Fmt.date(sync, "d MMM HH:mm"))
+                Section("Akun") {
+                    LabeledContent("Email", value: google.email ?? "-")
+                    if let sync = EventCache.lastSync {
+                        LabeledContent("Sinkron terakhir", value: Fmt.date(sync, "d MMM HH:mm"))
+                    }
+                    HStack {
+                        Button("Sinkronkan sekarang") { Task { await google.refreshAll() } }
+                        Spacer()
+                        Button("Keluar", role: .destructive) { google.signOut() }
+                    }
                 }
                 if !google.calendars.isEmpty {
-                    DisclosureGroup("Kalender (\(google.calendars.filter(\.isSelected).count) aktif)") {
+                    Section("Kalender") {
                         ForEach(google.calendars) { cal in
                             HStack {
                                 Circle().fill(Color(hex: cal.colorHex ?? "8E8E93")).frame(width: 10, height: 10)
@@ -59,87 +111,21 @@ struct SettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Button("Sinkronkan sekarang") { Task { await google.refreshAll() } }
-                Button("Keluar dari Google", role: .destructive) { google.signOut() }
             } else {
-                Button {
-                    Task { await google.signIn() }
-                } label: {
-                    Label("Masuk dengan Google", systemImage: "person.crop.circle.badge.plus")
-                }
-                .disabled(!google.isConfigured)
-                if !google.isConfigured {
-                    Text("GOOGLE_CLIENT_ID belum diisi di Config/Deskboard.xcconfig. Lihat README bagian “Google Calendar”.")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
-            }
-        } header: {
-            Text("Google Calendar")
-        }
-    }
-
-    private var wallpaperSection: some View {
-        Section("Wallpaper Desktop") {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(WallpaperPreset.allCases) { preset in
-                        Button {
-                            appearance.usePreset(preset)
-                            Haptics.tap()
-                        } label: {
-                            VStack(spacing: 6) {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(preset.gradient)
-                                    .frame(width: 60, height: 100)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(Color.accentColor, lineWidth: appearance.choice == preset.rawValue ? 3 : 0)
-                                    )
-                                Text(preset.title).font(.caption2).lineLimit(1)
-                            }
-                        }
-                        .buttonStyle(.plain)
+                Section {
+                    Button("Masuk dengan Google") { Task { await google.signIn() } }
+                        .disabled(!google.isConfigured)
+                    if !google.isConfigured {
+                        Text("GOOGLE_CLIENT_ID dan GOOGLE_REVERSED_CLIENT_ID belum diisi di Config/Deskboard.xcconfig. Lihat README bagian “Google Calendar”.")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
                     }
-                }
-                .padding(.vertical, 6)
-            }
-            PhotosPicker(selection: $wallpaperItem, matching: .images) {
-                Label(appearance.isCustom ? "Ganti foto wallpaper" : "Pakai foto sendiri", systemImage: "photo")
-            }
-            VStack(alignment: .leading) {
-                Text("Redupkan wallpaper: \(Int(appearance.dimAmount * 100))%")
-                Slider(value: $appearance.dimAmount, in: 0...0.6)
-            }
-            Button {
-                showExport = true
-            } label: {
-                Label("Buat wallpaper iPhone (kalender & tugas)", systemImage: "iphone.gen3")
-            }
-        }
-    }
-
-    private var notificationSection: some View {
-        Section("Notifikasi") {
-            switch notificationStatus {
-            case .authorized, .provisional, .ephemeral:
-                Label("Notifikasi pomodoro aktif", systemImage: "bell.badge.fill").foregroundStyle(.green)
-            case .denied:
-                Button("Buka Pengaturan iOS untuk mengaktifkan notifikasi") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-            default:
-                Button("Izinkan notifikasi") {
-                    Task {
-                        await PomodoroNotifier.requestAuthorization()
-                        await refreshNotificationStatus()
+                    if let error = google.errorMessage {
+                        Text(error).font(.caption).foregroundStyle(.red)
                     }
                 }
             }
         }
-    }
-
-    private func refreshNotificationStatus() async {
-        notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        .formStyle(.grouped)
     }
 }

@@ -1,42 +1,46 @@
-import SwiftUI
-import UIKit
+import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 
 enum ImageTools {
-    /// Perkecil gambar supaya tidak terlalu berat disimpan.
-    static func downscaled(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
-        let size = image.size
-        let longest = max(size.width, size.height)
-        guard longest > maxDimension, longest > 0 else { return image }
-        let scale = maxDimension / longest
-        let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: target))
-        }
+    /// Perkecil gambar (dengan rotasi EXIF yang benar) memakai ImageIO.
+    static func downscaledCGImage(from data: Data, maxDimension: CGFloat) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxDimension)
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    /// Hasilkan data foto ukuran penuh + thumbnail.
+    static func jpegData(_ image: CGImage, quality: CGFloat = 0.85) -> Data? {
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return data as Data
+    }
+
+    static func pngData(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, nil)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return data as Data
+    }
+
+    /// Data foto ukuran penuh + thumbnail.
     static func prepare(_ data: Data) -> (full: Data, thumb: Data)? {
-        guard let image = UIImage(data: data) else { return nil }
-        let full = downscaled(image, maxDimension: 2400).jpegData(compressionQuality: 0.85)
-        let thumb = downscaled(image, maxDimension: 500).jpegData(compressionQuality: 0.75)
-        guard let full, let thumb else { return nil }
+        guard let full = downscaledCGImage(from: data, maxDimension: 3200).flatMap({ jpegData($0) }),
+              let thumb = downscaledCGImage(from: data, maxDimension: 500).flatMap({ jpegData($0, quality: 0.75) })
+        else { return nil }
         return (full, thumb)
     }
 }
 
-/// Menyimpan UIImage ke app Foto.
-final class PhotoSaver: NSObject {
-    private var completion: ((Error?) -> Void)?
-
-    func save(_ image: UIImage, completion: @escaping (Error?) -> Void) {
-        self.completion = completion
-        UIImageWriteToSavedPhotosAlbum(image, self, #selector(didFinish(_:error:contextInfo:)), nil)
-    }
-
-    @objc private func didFinish(_ image: UIImage, error: Error?, contextInfo: UnsafeRawPointer) {
-        completion?(error)
-        completion = nil
+extension NSImage {
+    convenience init(cgImage: CGImage) {
+        self.init(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 }

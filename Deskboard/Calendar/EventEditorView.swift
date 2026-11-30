@@ -52,8 +52,9 @@ struct EventEditorView: View {
                     Section { Text(errorText).foregroundStyle(.red).font(.footnote) }
                 }
             }
+            .formStyle(.grouped)
+            .frame(minWidth: 460, minHeight: 460)
             .navigationTitle("Acara Baru")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Batal") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

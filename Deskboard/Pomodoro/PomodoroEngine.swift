@@ -1,4 +1,4 @@
-import ActivityKit
+import AppKit
 import Combine
 import SwiftData
 import SwiftUI
@@ -7,6 +7,8 @@ import WidgetKit
 /// Timer pomodoro yang berjalan di app. State disimpan di App Group supaya widget ikut sinkron.
 @MainActor
 final class PomodoroEngine: ObservableObject {
+    static let shared = PomodoroEngine()
+
     @Published private(set) var state: PomodoroState
     @Published private(set) var now = Date()
     @Published var settings: PomodoroSettings {
@@ -23,7 +25,7 @@ final class PomodoroEngine: ObservableObject {
     private var ticker: AnyCancellable?
     private var askedForNotifications = false
 
-    init() {
+    private init() {
         state = PomodoroStore.loadState()
         settings = PomodoroStore.loadSettings()
         ticker = Timer.publish(every: 1, on: .main, in: .common)
@@ -39,6 +41,12 @@ final class PomodoroEngine: ObservableObject {
     var isRunning: Bool { state.isRunning }
     var phaseColor: Color { Color(hex: state.phase.colorHex) }
 
+    /// Teks untuk menu bar, mis. "🎯 24:13".
+    var menuBarText: String? {
+        guard state.isRunning || state.remaining < state.phaseDuration else { return nil }
+        return "\(state.phase.emoji) \(Fmt.duration(remaining))"
+    }
+
     // MARK: Actions
 
     func start() {
@@ -47,13 +55,11 @@ final class PomodoroEngine: ObservableObject {
             Task { await PomodoroNotifier.requestAuthorization() }
         }
         PomodoroLogic.start(&state)
-        Haptics.tap()
         commit()
     }
 
     func pause() {
         PomodoroLogic.pause(&state)
-        Haptics.tap()
         commit()
     }
 
@@ -76,38 +82,31 @@ final class PomodoroEngine: ObservableObject {
         commit()
     }
 
-    /// Dipanggil saat app aktif lagi — ambil perubahan dari widget dan cek fase yang sudah habis.
+    /// Ambil perubahan dari widget (App Intent) dan cek fase yang sudah habis.
     func syncFromStore() {
         state = PomodoroStore.loadState()
         settings = PomodoroStore.loadSettings()
         now = Date()
-        if state.isFinished(at: now) {
-            finishPhase()
-        } else {
-            updateLiveActivity()
-        }
+        if state.isFinished(at: now) { finishPhase() }
     }
 
     // MARK: Internals
 
     private func tick(_ date: Date) {
         now = date
-        if state.isFinished(at: date) {
-            finishPhase()
-        }
+        if state.isFinished(at: date) { finishPhase() }
     }
 
     private func finishPhase() {
         let context = SharedModelContainer.shared.mainContext
         PomodoroLogic.complete(&state, settings: settings, context: context, now: now)
-        Haptics.success()
+        NSSound(named: NSSound.Name("Glass"))?.play()
         commit()
     }
 
     private func commit() {
         persist()
         PomodoroNotifier.sync(with: state)
-        updateLiveActivity()
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -115,59 +114,24 @@ final class PomodoroEngine: ObservableObject {
         PomodoroStore.save(state)
     }
 
-    private func updateLiveActivity() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let activities = Activity<PomodoroActivityAttributes>.activities
-
-        guard state.isRunning, let endDate = state.endDate else {
-            Task {
-                for activity in activities {
-                    await activity.end(nil, dismissalPolicy: .immediate)
-                }
-            }
-            return
-        }
-
-        let content = ActivityContent(
-            state: PomodoroActivityAttributes.ContentState(
-                phase: state.phase,
-                endDate: endDate,
-                phaseDuration: state.phaseDuration,
-                isRunning: true,
-                remaining: state.remaining(at: Date())
-            ),
-            staleDate: endDate.addingTimeInterval(60)
-        )
-
-        if let activity = activities.first {
-            Task { await activity.update(content) }
-        } else {
-            _ = try? Activity.request(
-                attributes: PomodoroActivityAttributes(),
-                content: content,
-                pushType: nil
-            )
-        }
-    }
-
     // MARK: Stats
 
-    static func focusSeconds(on day: Date, sessions: [FocusSession]) -> Double {
+    nonisolated static func focusSeconds(on day: Date, sessions: [FocusSession]) -> Double {
         sessions
             .filter { Calendar.current.isDate($0.endedAt, inSameDayAs: day) }
             .reduce(0) { $0 + $1.durationSeconds }
     }
 
     /// Jumlah hari berturut-turut (sampai hari ini) yang punya minimal 1 sesi fokus.
-    static func streak(sessions: [FocusSession]) -> Int {
+    nonisolated static func streak(sessions: [FocusSession]) -> Int {
         let cal = Calendar.current
         let days = Set(sessions.map { cal.startOfDay(for: $0.endedAt) })
-        var count = 0
         var day = cal.startOfDay(for: Date())
         if !days.contains(day) {
             guard let yesterday = cal.date(byAdding: .day, value: -1, to: day) else { return 0 }
             day = yesterday
         }
+        var count = 0
         while days.contains(day) {
             count += 1
             guard let previous = cal.date(byAdding: .day, value: -1, to: day) else { break }

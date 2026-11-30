@@ -18,142 +18,141 @@ struct TodoListView: View {
     @State private var quickTitle = ""
     @State private var editing: TodoItem?
     @State private var showNew = false
+    @State private var search = ""
     @FocusState private var quickFocused: Bool
 
     private var filtered: [TodoItem] {
         let cal = Calendar.current
         let startOfTomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) ?? Date()
-        let list: [TodoItem]
+        var list: [TodoItem]
         switch filter {
         case .today:
-            // Tugas hari ini + terlambat + tanpa tanggal.
-            list = todos.filter { !$0.isDone && ($0.dueDate == nil || $0.dueDate! < startOfTomorrow) }
+            list = todos.filter { !$0.isDone && ($0.dueDate.map { $0 < startOfTomorrow } ?? true) }
         case .upcoming:
-            list = todos.filter { !$0.isDone && ($0.dueDate ?? .distantPast) >= startOfTomorrow }
-                .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-            return list
+            list = todos.filter { !$0.isDone && ($0.dueDate.map { $0 >= startOfTomorrow } ?? false) }
         case .all:
             list = todos.filter { !$0.isDone }
         case .done:
-            return todos.filter(\.isDone).sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+            list = todos.filter(\.isDone).sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
         }
+        if !search.isEmpty {
+            list = list.filter { $0.title.localizedCaseInsensitiveContains(search) || $0.notes.localizedCaseInsensitiveContains(search) }
+        }
+        guard filter != .done else { return list }
         return list.sorted { lhs, rhs in
+            if filter == .upcoming { return (lhs.dueDate ?? .distantFuture) < (rhs.dueDate ?? .distantFuture) }
             if lhs.priorityRaw != rhs.priorityRaw { return lhs.priorityRaw > rhs.priorityRaw }
             return (lhs.dueDate ?? .distantFuture) < (rhs.dueDate ?? .distantFuture)
         }
     }
 
-    private var progress: (done: Int, total: Int) {
+    private var todayProgress: (done: Int, total: Int) {
         let today = todos.filter { todo in
-            if let due = todo.dueDate { return Calendar.current.isDateInToday(due) }
-            if let completed = todo.completedAt { return Calendar.current.isDateInToday(completed) }
+            if let due = todo.dueDate, Calendar.current.isDateInToday(due) { return true }
+            if let completed = todo.completedAt, Calendar.current.isDateInToday(completed) { return true }
             return false
         }
         return (today.filter(\.isDone).count, today.count)
     }
 
     var body: some View {
-        List {
-            Section {
-                progressHeader
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
-                Picker("Filter", selection: $filter) {
-                    ForEach(TodoFilter.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 10)
 
-            Section {
+            List {
                 if filtered.isEmpty {
                     EmptyStateView(
                         symbol: filter == .done ? "tray" : "checkmark.seal",
                         title: filter == .done ? "Belum ada yang selesai" : "Tidak ada tugas",
-                        message: filter == .done ? "Tugas yang kamu centang akan muncul di sini." : "Tambahkan tugas baru di bawah."
+                        message: filter == .done ? "Tugas yang kamu centang akan muncul di sini." : "Ketik tugas baru di kolom bawah lalu tekan Enter."
                     )
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(filtered) { todo in
-                        TodoRow(todo: todo)
-                            .contentShape(Rectangle())
-                            .onTapGesture { editing = todo }
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    withAnimation { modelContext.delete(todo) }
-                                } label: { Label("Hapus", systemImage: "trash") }
-                            }
-                            .swipeActions(edge: .leading) {
-                                Button {
-                                    withAnimation { todo.toggle() }
-                                } label: {
-                                    Label(todo.isDone ? "Batal" : "Selesai", systemImage: "checkmark")
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
+                }
+                ForEach(filtered) { todo in
+                    TodoRow(todo: todo)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { editing = todo }
+                        .contextMenu {
+                            Button("Edit…") { editing = todo }
+                            Button(todo.isDone ? "Tandai belum selesai" : "Tandai selesai") { todo.toggle() }
+                            Menu("Prioritas") {
+                                ForEach(TodoPriority.allCases) { p in
+                                    Button(p.title) { todo.priority = p }
                                 }
-                                .tint(.green)
                             }
-                    }
+                            Divider()
+                            Button("Hapus", role: .destructive) { modelContext.delete(todo) }
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) { modelContext.delete(todo) } label: { Label("Hapus", systemImage: "trash") }
+                        }
                 }
             }
+            .listStyle(.inset)
 
+            quickAddBar
+        }
+        .navigationTitle("Tugas")
+        .searchable(text: $search, prompt: "Cari tugas")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { showNew = true } label: { Label("Tugas baru", systemImage: "plus") }
+                    .keyboardShortcut("n", modifiers: .command)
+            }
             if filter == .done && !filtered.isEmpty {
-                Section {
-                    Button("Hapus semua tugas selesai", role: .destructive) {
+                ToolbarItem {
+                    Button("Bersihkan selesai") {
                         withAnimation { filtered.forEach { modelContext.delete($0) } }
                     }
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("Tugas")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { showNew = true } label: { Image(systemName: "plus.circle.fill") }
-            }
-        }
-        .safeAreaInset(edge: .bottom) { quickAddBar }
-        .sheet(item: $editing) { todo in
-            TodoEditorView(todo: todo)
-        }
-        .sheet(isPresented: $showNew) {
-            TodoEditorView(todo: nil)
-        }
+        .sheet(item: $editing) { TodoEditorView(todo: $0) }
+        .sheet(isPresented: $showNew) { TodoEditorView(todo: nil) }
     }
 
-    private var progressHeader: some View {
-        let value = progress
+    private var header: some View {
+        let value = todayProgress
         return HStack(spacing: 16) {
             ZStack {
-                Circle().stroke(Color.green.opacity(0.15), lineWidth: 8)
+                Circle().stroke(Color.green.opacity(0.15), lineWidth: 7)
                 Circle()
                     .trim(from: 0, to: value.total == 0 ? 0 : Double(value.done) / Double(value.total))
-                    .stroke(Color.green, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(Color.green, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(value.done)/\(value.total)").font(.caption.weight(.bold))
             }
-            .frame(width: 58, height: 58)
+            .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Fmt.date(Date(), "EEEE, d MMMM")).font(.subheadline).foregroundStyle(.secondary)
+                Text(Fmt.date(Date(), "EEEE, d MMMM")).foregroundStyle(.secondary)
                 Text(value.total == 0 ? "Rencanakan harimu" :
                         value.done == value.total ? "Semua tugas hari ini beres! 🎉" : "Tetap semangat 💪")
-                    .font(.headline)
+                    .font(.title3.weight(.semibold))
             }
             Spacer()
+            Picker("Filter", selection: $filter) {
+                ForEach(TodoFilter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 340)
         }
     }
 
     private var quickAddBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "plus.circle.fill").foregroundStyle(.green).font(.title2)
-            TextField("Tambah tugas cepat…", text: $quickTitle)
+            TextField("Tambah tugas cepat… (Enter)", text: $quickTitle)
+                .textFieldStyle(.plain)
+                .font(.body)
                 .focused($quickFocused)
-                .submitLabel(.done)
                 .onSubmit(addQuick)
-            if !quickTitle.isEmpty {
-                Button("Tambah", action: addQuick).fontWeight(.semibold)
-            }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(.bar)
     }
@@ -164,7 +163,7 @@ struct TodoListView: View {
         let due: Date? = filter == .today ? Calendar.current.startOfDay(for: Date()) : nil
         withAnimation { modelContext.insert(TodoItem(title: title, dueDate: due)) }
         quickTitle = ""
-        Haptics.tap()
+        quickFocused = true
     }
 }
 
@@ -178,7 +177,7 @@ struct TodoRow: View {
                 if todo.isDone { Haptics.success() }
             } label: {
                 Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
+                    .font(.title3)
                     .foregroundStyle(todo.isDone ? Color.green : priorityColor)
             }
             .buttonStyle(.plain)
@@ -190,7 +189,7 @@ struct TodoRow: View {
                 if !todo.notes.isEmpty {
                     Text(todo.notes).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     if let due = todo.dueDate {
                         Label(dueText(due), systemImage: "calendar")
                             .foregroundStyle(todo.isOverdue ? Color.red : Color.secondary)
@@ -199,15 +198,14 @@ struct TodoRow: View {
                         Label("Penting", systemImage: "exclamationmark.2").foregroundStyle(.red)
                     }
                     if todo.googleEventID != nil {
-                        Label("Google", systemImage: "link").foregroundStyle(.blue)
+                        Label("Google Calendar", systemImage: "link").foregroundStyle(.blue)
                     }
                 }
                 .font(.caption2)
-                .labelStyle(.titleAndIcon)
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 
     private var priorityColor: Color {
@@ -219,7 +217,8 @@ struct TodoRow: View {
     }
 
     private func dueText(_ date: Date) -> String {
-        let hasTime = Calendar.current.component(.hour, from: date) != 0 || Calendar.current.component(.minute, from: date) != 0
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let hasTime = (comps.hour ?? 0) != 0 || (comps.minute ?? 0) != 0
         return hasTime ? "\(Fmt.relativeDue(date)) \(Fmt.time(date))" : Fmt.relativeDue(date)
     }
 }

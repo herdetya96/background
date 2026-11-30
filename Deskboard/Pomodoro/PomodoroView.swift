@@ -17,11 +17,13 @@ struct PomodoroView: View {
                 weekChart
                 recentSessions
             }
-            .padding(20)
+            .padding(24)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
         .background(
             LinearGradient(
-                colors: [engine.phaseColor.opacity(0.18), Color(.systemBackground)],
+                colors: [engine.phaseColor.opacity(0.18), Color(nsColor: .windowBackgroundColor)],
                 startPoint: .top, endPoint: .center
             )
             .ignoresSafeArea()
@@ -30,19 +32,19 @@ struct PomodoroView: View {
         .navigationTitle("Pomodoro")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3") }
+                Button { showSettings = true } label: { Label("Pengaturan timer", systemImage: "slider.horizontal.3") }
             }
         }
         .sheet(isPresented: $showSettings) {
             NavigationStack {
                 Form { PomodoroSettingsSection() }
+                    .formStyle(.grouped)
                     .navigationTitle("Pengaturan Timer")
-                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button("Selesai") { showSettings = false } }
                     }
             }
-            .presentationDetents([.medium, .large])
+            .frame(width: 460, height: 420)
         }
     }
 
@@ -59,7 +61,7 @@ struct PomodoroView: View {
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .frame(maxWidth: .infinity)
                         .background(
-                            engine.phase == phase ? Color(hex: phase.colorHex) : Color(.tertiarySystemFill),
+                            engine.phase == phase ? Color(hex: phase.colorHex) : Color.primary.opacity(0.08),
                             in: Capsule()
                         )
                         .foregroundStyle(engine.phase == phase ? Color.white : Color.primary)
@@ -107,6 +109,7 @@ struct PomodoroView: View {
                     .shadow(color: engine.phaseColor.opacity(0.4), radius: 14, y: 6)
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.space, modifiers: [])
             circleButton("forward.end.fill", size: 56) { engine.skip() }
         }
     }
@@ -116,7 +119,7 @@ struct PomodoroView: View {
             Image(systemName: symbol)
                 .font(.title3.weight(.semibold))
                 .frame(width: size, height: size)
-                .background(Color(.tertiarySystemFill), in: Circle())
+                .background(Color.primary.opacity(0.08), in: Circle())
         }
         .buttonStyle(.plain)
     }
@@ -126,7 +129,7 @@ struct PomodoroView: View {
         return HStack(spacing: 10) {
             ForEach(0..<total, id: \.self) { index in
                 Circle()
-                    .fill(index < engine.state.focusCountInCycle ? Color(hex: PomodoroPhase.focus.colorHex) : Color(.tertiarySystemFill))
+                    .fill(index < engine.state.focusCountInCycle ? Color(hex: PomodoroPhase.focus.colorHex) : Color.primary.opacity(0.08))
                     .frame(width: 12, height: 12)
             }
             Text("menuju istirahat panjang").font(.caption).foregroundStyle(.secondary)
@@ -145,7 +148,7 @@ struct PomodoroView: View {
             stat("\(streak) hari", "Streak", "flame.fill", .pink)
         }
         .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func stat(_ value: String, _ label: String, _ symbol: String, _ color: Color) -> some View {
@@ -182,7 +185,7 @@ struct PomodoroView: View {
             .frame(height: 140, alignment: .bottom)
         }
         .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
@@ -201,7 +204,7 @@ struct PomodoroView: View {
                 }
             }
             .padding()
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 }

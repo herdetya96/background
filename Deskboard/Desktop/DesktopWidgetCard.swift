@@ -1,21 +1,46 @@
+import AppKit
 import SwiftData
 import SwiftUI
 
-/// Isi widget yang tampil di desktop.
+/// Isi widget yang tampil di lapisan desktop.
 struct DesktopWidgetCard: View {
     let kind: DesktopWidgetKind
 
     var body: some View {
-        Group {
-            switch kind {
-            case .agenda: AgendaDesktopWidget()
-            case .todo: TodoDesktopWidget()
-            case .pomodoro: PomodoroDesktopWidget()
-            case .focus: FocusDesktopWidget()
-            case .sticky: StickyDesktopWidget()
-            case .diary: DiaryDesktopWidget()
-            case .photo: PhotoDesktopWidget()
+        switch kind {
+        case .clock: ClockDesktopWidget()
+        case .agenda: AgendaDesktopWidget()
+        case .todo: TodoDesktopWidget()
+        case .pomodoro: PomodoroDesktopWidget()
+        case .focus: FocusDesktopWidget()
+        case .sticky: StickyDesktopWidget()
+        case .diary: DiaryDesktopWidget()
+        case .photo: PhotoDesktopWidget()
+        }
+    }
+}
+
+// MARK: Clock
+
+private struct ClockDesktopWidget: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Fmt.greeting(for: context.date))
+                    .font(.headline)
+                    .opacity(0.85)
+                Text(Fmt.time(context.date))
+                    .font(.system(size: 64, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                Text(Fmt.date(context.date, "EEEE, d MMMM yyyy"))
+                    .font(.title3.weight(.medium))
+                    .opacity(0.85)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
         }
     }
 }
@@ -26,11 +51,8 @@ private struct AgendaDesktopWidget: View {
     @EnvironmentObject private var calendar: GoogleCalendarService
     @Query(filter: #Predicate<TodoItem> { $0.isDone == false }) private var openTodos: [TodoItem]
 
-    private var todayEvents: [CalendarEvent] {
-        calendar.upcomingEvents
-            .filter { $0.occurs(on: Date()) && $0.end > Date() }
-            .prefix(3)
-            .map { $0 }
+    private var upcoming: [CalendarEvent] {
+        calendar.upcomingEvents.filter { $0.end > Date() }.prefix(3).map { $0 }
     }
 
     private var dueToday: Int {
@@ -40,39 +62,38 @@ private struct AgendaDesktopWidget: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                WidgetHeader(title: "Agenda Hari Ini", symbol: "calendar", tint: AppModule.calendar.tint)
+                WidgetHeader(title: "Agenda", symbol: "calendar", tint: AppModule.calendar.tint)
                 Spacer()
                 if dueToday > 0 {
-                    Label("\(dueToday) tugas", systemImage: "checklist")
+                    Label("\(dueToday) tugas hari ini", systemImage: "checklist")
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.green.opacity(0.2), in: Capsule())
+                        .background(Color.green.opacity(0.25), in: Capsule())
                 }
             }
             if !calendar.isSignedIn {
                 Spacer(minLength: 0)
-                Text("Hubungkan Google Calendar untuk melihat jadwalmu di sini.")
-                    .font(.subheadline)
+                Text("Hubungkan Google Calendar di Pengaturan untuk melihat jadwalmu di sini.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-            } else if todayEvents.isEmpty {
+            } else if upcoming.isEmpty {
                 Spacer(minLength: 0)
-                Text("Tidak ada acara lagi hari ini ✨")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Text("Tidak ada acara mendatang ✨").font(.callout).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             } else {
-                ForEach(todayEvents) { event in
+                ForEach(upcoming) { event in
                     HStack(spacing: 10) {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(Color(hex: event.colorHex ?? "FF3B30"))
                             .frame(width: 4)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(event.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text(event.timeText).font(.caption).foregroundStyle(.secondary)
+                            Text(event.title).font(.callout.weight(.semibold)).lineLimit(1)
+                            Text(event.occurs(on: Date()) ? event.timeText : "\(Fmt.relativeDue(event.start)) · \(event.timeText)")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .frame(height: 34)
+                    .frame(height: 32)
                 }
                 Spacer(minLength: 0)
             }
@@ -103,7 +124,7 @@ private struct TodoDesktopWidget: View {
             }
             if todos.isEmpty {
                 Spacer(minLength: 0)
-                Text("Semua beres! 🎉").font(.subheadline).foregroundStyle(.secondary)
+                Text("Semua beres! 🎉").font(.callout).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             } else {
                 ForEach(sorted.prefix(4)) { todo in
@@ -114,10 +135,10 @@ private struct TodoDesktopWidget: View {
                         } label: {
                             Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
                                 .font(.title3)
-                                .foregroundStyle(todo.priority == .high ? .red : AppModule.todo.tint)
+                                .foregroundStyle(todo.priority == .high ? Color.red : AppModule.todo.tint)
                         }
                         .buttonStyle(.plain)
-                        Text(todo.title).font(.subheadline).lineLimit(1)
+                        Text(todo.title).font(.callout).lineLimit(1)
                         Spacer(minLength: 0)
                         if let due = todo.dueDate {
                             Text(Fmt.relativeDue(due))
@@ -145,24 +166,24 @@ private struct PomodoroDesktopWidget: View {
                 Spacer(minLength: 0)
             }
             ZStack {
-                Circle().stroke(Color.primary.opacity(0.12), lineWidth: 8)
+                Circle().stroke(Color.primary.opacity(0.12), lineWidth: 7)
                 Circle()
                     .trim(from: 0, to: pomodoro.progress)
-                    .stroke(pomodoro.phaseColor, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(pomodoro.phaseColor, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 1), value: pomodoro.progress)
                 Text(Fmt.duration(pomodoro.remaining))
                     .font(.system(.title2, design: .rounded).weight(.bold))
                     .monospacedDigit()
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 10)
             Button {
                 pomodoro.toggle()
             } label: {
                 Label(pomodoro.isRunning ? "Jeda" : "Mulai", systemImage: pomodoro.isRunning ? "pause.fill" : "play.fill")
                     .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 14).padding(.vertical, 6)
-                    .background(pomodoro.phaseColor.opacity(0.25), in: Capsule())
+                    .padding(.horizontal, 14).padding(.vertical, 5)
+                    .background(pomodoro.phaseColor.opacity(0.3), in: Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -189,10 +210,9 @@ private struct FocusDesktopWidget: View {
                 .font(.system(.title, design: .rounded).weight(.bold))
             ProgressView(value: Double(min(count, goal)), total: Double(goal))
                 .tint(.orange)
-            Text("\(count)/\(goal) pomodoro")
-                .font(.caption).foregroundStyle(.secondary)
+            Text("\(count)/\(goal) pomodoro").font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Label("\(doneToday)", systemImage: "checkmark.circle")
                 Label("\(PomodoroEngine.streak(sessions: sessions))", systemImage: "flame.fill")
                     .foregroundStyle(.orange)
@@ -213,21 +233,18 @@ private struct StickyDesktopWidget: View {
     var body: some View {
         let color = note?.color ?? .yellow
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.red)
-                Spacer()
-            }
-            Text(note?.text.isEmpty == false ? note!.text : "Ketuk untuk menulis catatan…")
+            Image(systemName: "pin.fill").font(.caption).foregroundStyle(.red)
+            Text(note?.text.isEmpty == false ? note!.text : "Tulis catatan di menu Sticky Notes…")
                 .font(.system(.callout, design: .rounded))
                 .foregroundStyle(color.ink.opacity(note == nil ? 0.5 : 1))
-                .lineLimit(6)
+                .lineLimit(7)
             Spacer(minLength: 0)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(color.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(color.fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .rotationEffect(.degrees(note?.rotation ?? -2))
-        .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+        .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
     }
 }
 
@@ -246,13 +263,11 @@ private struct DiaryDesktopWidget: View {
             if let entry = todayEntry {
                 Text(entry.mood).font(.system(size: 40))
                 Text(entry.title.isEmpty ? "Catatan hari ini" : entry.title)
-                    .font(.subheadline.weight(.semibold)).lineLimit(2)
+                    .font(.callout.weight(.semibold)).lineLimit(2)
             } else {
                 Spacer(minLength: 0)
-                Text("Bagaimana harimu?")
-                    .font(.headline)
-                Text("Tulis jurnal hari ini ✍️")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Bagaimana harimu?").font(.headline)
+                Text("Klik dua kali untuk menulis ✍️").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             Text("\(entries.count) catatan").font(.caption2).foregroundStyle(.secondary)
@@ -270,25 +285,25 @@ private struct PhotoDesktopWidget: View {
 
     var body: some View {
         ZStack {
-            if let data = photo?.thumbnailData ?? photo?.imageData, let image = UIImage(data: data) {
-                Image(uiImage: image)
+            if let data = photo?.thumbnailData ?? photo?.imageData, let image = NSImage(data: data) {
+                Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
             } else {
-                Rectangle().fill(.ultraThinMaterial)
+                VisualEffectBlur()
                 VStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle.angled").font(.largeTitle)
-                    Text("Tambah foto").font(.caption)
+                    Text("Tambah foto di Galeri").font(.caption)
                 }
                 .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(.white.opacity(0.6), lineWidth: 4)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.7), lineWidth: 5)
         )
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 5)
     }
 }

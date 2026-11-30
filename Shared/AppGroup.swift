@@ -7,7 +7,7 @@ enum AppGroup {
            !id.isEmpty, !id.contains("$(") {
             return id
         }
-        return "group.com.example.deskboard"
+        return "com.example.deskboard"
     }()
 
     static let defaults: UserDefaults = UserDefaults(suiteName: identifier) ?? .standard

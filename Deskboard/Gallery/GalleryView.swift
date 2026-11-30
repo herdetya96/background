@@ -1,17 +1,19 @@
 import PhotosUI
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct GalleryView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \GalleryPhoto.createdAt, order: .reverse) private var photos: [GalleryPhoto]
 
     @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var showFileImporter = false
     @State private var isImporting = false
     @State private var showFavoritesOnly = false
     @State private var selected: GalleryPhoto?
-
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
+    @State private var isDropTargeted = false
+    @State private var thumbSize: Double = 160
 
     private var visible: [GalleryPhoto] {
         showFavoritesOnly ? photos.filter(\.isFavorite) : photos
@@ -19,59 +21,103 @@ struct GalleryView: View {
 
     var body: some View {
         ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: thumbSize), spacing: 8)], spacing: 8) {
+                ForEach(visible) { photo in
+                    GalleryThumbnail(photo: photo)
+                        .onTapGesture(count: 2) { selected = photo }
+                        .contextMenu {
+                            Button("Buka") { selected = photo }
+                            Button(photo.isFavorite ? "Hapus dari favorit" : "Favoritkan") { photo.isFavorite.toggle() }
+                            Button("Jadikan wallpaper Mac") { WallpaperService.shared.applyPhoto(data: photo.imageData) }
+                            Divider()
+                            Button("Hapus", role: .destructive) { modelContext.delete(photo) }
+                        }
+                }
+            }
+            .padding(16)
+        }
+        .overlay {
             if visible.isEmpty && !isImporting {
                 EmptyStateView(
                     symbol: "photo.on.rectangle.angled",
                     title: showFavoritesOnly ? "Belum ada favorit" : "Galeri masih kosong",
-                    message: "Impor foto untuk moodboard, bingkai foto desktop, atau wallpaper."
+                    message: "Seret foto ke sini, atau klik + untuk mengimpor. Foto bisa jadi bingkai di desktop atau wallpaper Mac."
                 )
-                .padding(.top, 80)
-            }
-            LazyVGrid(columns: columns, spacing: 3) {
-                ForEach(visible) { photo in
-                    Button { selected = photo } label: {
-                        GalleryThumbnail(photo: photo)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            if isImporting {
-                ProgressView("Mengimpor foto…").padding()
             }
         }
+        .overlay {
+            if isDropTargeted {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8, 6]))
+                    .padding(8)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isImporting {
+                ProgressView("Mengimpor foto…").padding().background(.regularMaterial, in: Capsule()).padding()
+            }
+        }
+        .dropDestination(for: Data.self) { items, _ in
+            Task { await importData(items) }
+            return true
+        } isTargeted: { isDropTargeted = $0 }
         .navigationTitle("Galeri")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    withAnimation { showFavoritesOnly.toggle() }
-                } label: {
-                    Image(systemName: showFavoritesOnly ? "heart.fill" : "heart")
+            ToolbarItem {
+                Slider(value: $thumbSize, in: 100...300)
+                    .frame(width: 120)
+                    .help("Ukuran thumbnail")
+            }
+            ToolbarItem {
+                Toggle(isOn: $showFavoritesOnly) {
+                    Label("Favorit", systemImage: showFavoritesOnly ? "heart.fill" : "heart")
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                PhotosPicker(selection: $pickerItems, maxSelectionCount: 30, matching: .images) {
-                    Image(systemName: "plus.circle.fill")
+            ToolbarItem {
+                Button { showFileImporter = true } label: {
+                    Label("Impor dari file", systemImage: "folder.badge.plus")
                 }
+                .help("Impor dari file")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                PhotosPicker(selection: $pickerItems, maxSelectionCount: 50, matching: .images) {
+                    Label("Impor dari Foto", systemImage: "plus")
+                }
+                .help("Impor dari app Foto")
             }
         }
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
-            Task { await importItems(items) }
+            Task {
+                var datas: [Data] = []
+                for item in items {
+                    if let data = try? await item.loadTransferable(type: Data.self) { datas.append(data) }
+                }
+                pickerItems = []
+                await importData(datas)
+            }
         }
-        .fullScreenCover(item: $selected) { photo in
-            PhotoDetailView(photo: photo)
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            guard case let .success(urls) = result else { return }
+            let datas: [Data] = urls.compactMap { url in
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                return try? Data(contentsOf: url)
+            }
+            Task { await importData(datas) }
         }
+        .sheet(item: $selected) { PhotoDetailView(photo: $0) }
     }
 
-    private func importItems(_ items: [PhotosPickerItem]) async {
+    private func importData(_ items: [Data]) async {
+        guard !items.isEmpty else { return }
         isImporting = true
-        defer {
-            isImporting = false
-            pickerItems = []
-        }
-        for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self),
-                  let prepared = ImageTools.prepare(data) else { continue }
+        defer { isImporting = false }
+        for data in items {
+            // Proses gambar di luar main thread.
+            let prepared = await Task.detached(priority: .userInitiated) { ImageTools.prepare(data) }.value
+            guard let prepared else { continue }
             modelContext.insert(GalleryPhoto(imageData: prepared.full, thumbnailData: prepared.thumb))
         }
         Haptics.success()
@@ -82,14 +128,14 @@ struct GalleryThumbnail: View {
     let photo: GalleryPhoto
 
     var body: some View {
-        Color(.secondarySystemFill)
+        Color.primary.opacity(0.06)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image = UIImage(data: photo.thumbnailData ?? photo.imageData) {
-                    Image(uiImage: image).resizable().scaledToFill()
+                if let image = NSImage(data: photo.thumbnailData ?? photo.imageData) {
+                    Image(nsImage: image).resizable().scaledToFill()
                 }
             }
-            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(alignment: .bottomTrailing) {
                 if photo.isFavorite {
                     Image(systemName: "heart.fill")
@@ -99,6 +145,7 @@ struct GalleryThumbnail: View {
                         .padding(6)
                 }
             }
+            .contentShape(Rectangle())
     }
 }
 
@@ -107,96 +154,64 @@ struct PhotoDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var appearance: AppearanceStore
+    @EnvironmentObject private var wallpaper: WallpaperService
 
-    @State private var showChrome = true
     @State private var toast: String?
     @State private var confirmDelete = false
 
-    private var image: UIImage? { UIImage(data: photo.imageData) }
+    private var image: NSImage? { NSImage(data: photo.imageData) }
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .onTapGesture { withAnimation { showChrome.toggle() } }
-            }
-
-            if showChrome {
-                VStack {
-                    HStack {
-                        Button { dismiss() } label: {
-                            Image(systemName: "xmark")
-                                .font(.headline)
-                                .frame(width: 40, height: 40)
-                                .background(.ultraThinMaterial, in: Circle())
-                        }
-                        Spacer()
-                        Text(Fmt.date(photo.createdAt, "d MMM yyyy"))
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    Spacer()
-                    TextField("Tambah keterangan…", text: $photo.caption)
-                        .padding(12)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-                    HStack {
-                        actionButton(photo.isFavorite ? "heart.fill" : "heart", "Favorit") {
-                            photo.isFavorite.toggle()
-                            Haptics.tap()
-                        }
-                        actionButton("iphone.gen3", "Wallpaper") {
-                            appearance.useImage(data: photo.imageData)
-                            Haptics.success()
-                            showToast("Dijadikan wallpaper desktop")
-                        }
-                        if let image {
-                            ShareLink(item: Image(uiImage: image), preview: SharePreview("Foto", image: Image(uiImage: image))) {
-                                actionLabel("square.and.arrow.up", "Bagikan")
-                            }
-                        }
-                        actionButton("trash", "Hapus") { confirmDelete = true }
-                    }
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        VStack(spacing: 0) {
+            ZStack {
+                Color.black
+                if let image {
+                    Image(nsImage: image).resizable().scaledToFit()
                 }
-                .foregroundStyle(.white)
-                .padding()
-                .transition(.opacity)
+                if let toast {
+                    VStack {
+                        Text(toast)
+                            .font(.callout.weight(.semibold))
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding()
+                        Spacer()
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
 
-            if let toast {
-                Text(toast)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .transition(.move(edge: .top).combined(with: .opacity))
+            HStack(spacing: 12) {
+                TextField("Tambah keterangan…", text: $photo.caption)
+                    .textFieldStyle(.roundedBorder)
+                Text(Fmt.date(photo.createdAt, "d MMM yyyy")).foregroundStyle(.secondary)
+                Button {
+                    photo.isFavorite.toggle()
+                } label: {
+                    Image(systemName: photo.isFavorite ? "heart.fill" : "heart")
+                }
+                .help("Favorit")
+                Button("Jadikan wallpaper Mac") {
+                    wallpaper.applyPhoto(data: photo.imageData)
+                    showToast(wallpaper.lastError ?? "Wallpaper Mac diganti ✅")
+                }
+                if let image {
+                    ShareLink(item: Image(nsImage: image), preview: SharePreview("Foto", image: Image(nsImage: image)))
+                }
+                Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
+                    .help("Hapus")
+                Button("Tutup") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
             }
+            .padding(12)
         }
-        .preferredColorScheme(.dark)
+        .frame(minWidth: 720, minHeight: 520)
         .confirmationDialog("Hapus foto ini dari galeri Deskboard?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Hapus", role: .destructive) {
                 modelContext.delete(photo)
                 dismiss()
             }
         }
-    }
-
-    private func actionButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { actionLabel(symbol, title) }
-            .buttonStyle(.plain)
-    }
-
-    private func actionLabel(_ symbol: String, _ title: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.title3)
-            Text(title).font(.caption2)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func showToast(_ message: String) {

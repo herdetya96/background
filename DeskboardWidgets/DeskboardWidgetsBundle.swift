@@ -9,6 +9,5 @@ struct DeskboardWidgetsBundle: WidgetBundle {
         PomodoroWidget()
         StickyNoteWidget()
         ProductivityWidget()
-        PomodoroLiveActivity()
     }
 }

@@ -10,7 +10,7 @@ struct StickyBoardView: View {
     @State private var draggingID: UUID?
     @State private var dragOffset: CGSize = .zero
 
-    private let noteSize = CGSize(width: 150, height: 150)
+    private let noteSize = CGSize(width: 190, height: 190)
 
     var body: some View {
         GeometryReader { geo in
@@ -20,7 +20,8 @@ struct StickyBoardView: View {
                 if notes.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "note.text.badge.plus").font(.system(size: 44))
-                        Text("Ketuk + untuk menempel catatan pertama").font(.subheadline)
+                        Text("Klik dua kali catatan untuk mengedit, seret untuk memindahkan.").font(.caption)
+                        Text("Klik + (⌘N) untuk menempel catatan pertama").font(.subheadline)
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -29,7 +30,18 @@ struct StickyBoardView: View {
                     StickyNoteView(note: note)
                         .frame(width: noteSize.width, height: noteSize.height)
                         .contentShape(Rectangle())
-                        .onTapGesture { editing = note }
+                        .onTapGesture(count: 2) { editing = note }
+                        .contextMenu {
+                            Button("Edit…") { editing = note }
+                            Button(note.isPinned ? "Lepas dari desktop" : "Sematkan ke desktop") { note.isPinned.toggle() }
+                            Menu("Warna") {
+                                ForEach(StickyColor.allCases) { color in
+                                    Button(color.title) { note.color = color }
+                                }
+                            }
+                            Divider()
+                            Button("Hapus", role: .destructive) { modelContext.delete(note) }
+                        }
                         .gesture(drag(note, in: geo.size))
                         .rotationEffect(.degrees(note.rotation))
                         .scaleEffect(draggingID == note.id ? 1.08 : 1)
@@ -40,15 +52,14 @@ struct StickyBoardView: View {
             }
         }
         .navigationTitle("Sticky Notes")
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button(action: addNote) { Image(systemName: "plus.circle.fill") }
+                Button(action: addNote) { Label("Catatan baru", systemImage: "plus") }
+                    .keyboardShortcut("n", modifiers: .command)
             }
         }
         .sheet(item: $editing, onDismiss: removeEmptyNotes) { note in
             StickyEditorView(note: note)
-                .presentationDetents([.medium, .large])
         }
     }
 
@@ -176,7 +187,7 @@ struct StickyEditorView: View {
             }
             .padding()
             .navigationTitle("Catatan")
-            .navigationBarTitleDisplayMode(.inline)
+            .frame(minWidth: 420, minHeight: 380)
             .toolbar {
                 ToolbarItem(placement: .destructiveAction) {
                     Button(role: .destructive) {
@@ -211,7 +222,6 @@ private struct DottedBackground: View {
                 y += spacing
             }
         }
-        .background(Color(.systemGroupedBackground))
-        .ignoresSafeArea(edges: .bottom)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }

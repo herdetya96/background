@@ -40,8 +40,6 @@ struct PomodoroProvider: TimelineProvider {
 
 struct PomodoroWidgetView: View {
     let entry: PomodoroEntry
-    @Environment(\.widgetFamily) private var family
-
     private var state: PomodoroState { entry.state }
     private var color: Color { Color(hex: state.phase.colorHex) }
     private var isActive: Bool { state.isRunning && !state.isFinished(at: entry.date) }
@@ -53,18 +51,7 @@ struct PomodoroWidgetView: View {
     }
 
     var body: some View {
-        switch family {
-        case .accessoryCircular:
-            circular
-        case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(state.phase.emoji) \(state.phase.title)").font(.headline)
-                timerText.font(.title3.weight(.bold)).monospacedDigit()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        default:
-            small
-        }
+        small
     }
 
     @ViewBuilder
@@ -75,25 +62,6 @@ struct PomodoroWidgetView: View {
             Text("Selesai!")
         } else {
             Text(Fmt.duration(state.remaining))
-        }
-    }
-
-    private var circular: some View {
-        ZStack {
-            AccessoryWidgetBackground()
-            if let interval {
-                ProgressView(timerInterval: interval, countsDown: true) {
-                    Text(state.phase.emoji)
-                } currentValueLabel: {
-                    Text(state.phase.emoji)
-                }
-                .progressViewStyle(.circular)
-            } else {
-                VStack(spacing: 0) {
-                    Text(state.phase.emoji)
-                    Text(finished ? "✓" : Fmt.duration(state.remaining)).font(.caption2).monospacedDigit()
-                }
-            }
         }
     }
 
@@ -153,6 +121,6 @@ struct PomodoroWidget: Widget {
         }
         .configurationDisplayName("Pomodoro")
         .description("Mulai atau jeda timer fokus tanpa membuka app.")
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall])
     }
 }

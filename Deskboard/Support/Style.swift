@@ -1,31 +1,69 @@
+import AppKit
 import SwiftUI
-import UIKit
 
-/// Kartu kaca (glassmorphism) untuk widget di desktop.
+/// Blur asli macOS yang mengambil warna dari wallpaper di belakang jendela.
+struct VisualEffectBlur: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
+    var blending: NSVisualEffectView.BlendingMode = .behindWindow
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blending
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+        view.blendingMode = blending
+    }
+}
+
+/// Kartu kaca untuk widget di desktop.
 struct GlassCard: ViewModifier {
-    var cornerRadius: CGFloat = 26
+    var cornerRadius: CGFloat = 22
     var padding: CGFloat = 14
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background {
+                VisualEffectBlur()
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(0.25), lineWidth: 1)
+                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+    }
+}
+
+/// Kartu biasa di dalam jendela utama.
+struct PanelCard: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(16)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+            )
     }
 }
 
 extension View {
-    func glassCard(cornerRadius: CGFloat = 26, padding: CGFloat = 14) -> some View {
+    func glassCard(cornerRadius: CGFloat = 22, padding: CGFloat = 14) -> some View {
         modifier(GlassCard(cornerRadius: cornerRadius, padding: padding))
+    }
+
+    func panelCard() -> some View {
+        modifier(PanelCard())
     }
 }
 
-/// Header kecil di dalam widget desktop.
 struct WidgetHeader: View {
     let title: String
     let symbol: String
@@ -35,18 +73,21 @@ struct WidgetHeader: View {
         Label(title, systemImage: symbol)
             .font(.caption.weight(.semibold))
             .foregroundStyle(tint)
-            .labelStyle(.titleAndIcon)
             .lineLimit(1)
     }
 }
 
 enum Haptics {
-    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    /// Umpan balik trackpad Force Touch (diabaikan kalau tidak didukung).
+    static func tap() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    static func success() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+    }
 }
 
-/// Tampilan kosong yang konsisten.
 struct EmptyStateView: View {
     let symbol: String
     let title: String

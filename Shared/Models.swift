@@ -178,12 +178,13 @@ final class FocusSession {
 // MARK: - Desktop layout
 
 enum DesktopWidgetKind: String, CaseIterable, Identifiable, Codable {
-    case agenda, todo, pomodoro, focus, sticky, diary, photo
+    case clock, agenda, todo, pomodoro, focus, sticky, diary, photo
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .clock: return "Jam & Tanggal"
         case .agenda: return "Agenda"
         case .todo: return "Tugas"
         case .pomodoro: return "Pomodoro"
@@ -196,6 +197,7 @@ enum DesktopWidgetKind: String, CaseIterable, Identifiable, Codable {
 
     var symbol: String {
         switch self {
+        case .clock: return "clock.fill"
         case .agenda: return "calendar"
         case .todo: return "checklist"
         case .pomodoro: return "timer"
@@ -208,7 +210,7 @@ enum DesktopWidgetKind: String, CaseIterable, Identifiable, Codable {
 
     var isWide: Bool {
         switch self {
-        case .agenda, .todo: return true
+        case .clock, .agenda, .todo: return true
         default: return false
         }
     }

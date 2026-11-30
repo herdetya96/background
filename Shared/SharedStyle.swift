@@ -31,6 +31,17 @@ extension StickyColor {
     }
 
     var ink: Color { Color(hex: "2B2B2B") }
+
+    var title: String {
+        switch self {
+        case .yellow: return "Kuning"
+        case .pink: return "Merah muda"
+        case .blue: return "Biru"
+        case .green: return "Hijau"
+        case .purple: return "Ungu"
+        case .orange: return "Oranye"
+        }
+    }
 }
 
 /// Wallpaper bawaan berupa gradien.

@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
+import AppKit
 import SwiftUI
-import UIKit
 import WidgetKit
 
 struct TodoSnapshot: Identifiable, Hashable {
@@ -93,8 +93,8 @@ enum WidgetData {
 struct WidgetWallpaperBackground: View {
     var body: some View {
         ZStack {
-            if WallpaperSetting.isCustom, let image = UIImage(contentsOfFile: AppGroup.widgetWallpaperURL.path) {
-                Image(uiImage: image)
+            if WallpaperSetting.isCustom, let image = NSImage(contentsOf: AppGroup.widgetWallpaperURL) {
+                Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
             } else {
