@@ -1,0 +1,23 @@
+// ===========================================================
+//  Deskboard — konfigurasi build
+//  Ubah nilai di bawah ini sebelum menjalankan di iPhone.
+// ===========================================================
+
+// Prefix bundle ID milikmu, mis. com.namakamu
+BUNDLE_ID_PREFIX = com.example
+
+// Team ID Apple Developer (10 karakter, lihat developer.apple.com > Membership).
+// Boleh dikosongkan lalu pilih Team langsung di Xcode.
+DEVELOPMENT_TEAM =
+
+// App Group dipakai bersama oleh app dan widget (data tugas, pomodoro, event).
+APP_GROUP_ID = group.$(BUNDLE_ID_PREFIX).deskboard
+
+// Google Calendar — buat OAuth Client ID tipe "iOS" di Google Cloud Console.
+// GOOGLE_CLIENT_ID          contoh: 1234567890-abcdefg.apps.googleusercontent.com
+// GOOGLE_REVERSED_CLIENT_ID contoh: com.googleusercontent.apps.1234567890-abcdefg
+GOOGLE_CLIENT_ID =
+GOOGLE_REVERSED_CLIENT_ID =
+
+// Override lokal (tidak di-commit), mis. untuk Team ID & Client ID pribadi.
+#include? "Local.xcconfig"

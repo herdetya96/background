@@ -1,0 +1,20 @@
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# SwiftPM
+.swiftpm/
+.build/
+Package.resolved
+
+# Konfigurasi lokal (berisi Team ID / Client ID pribadi)
+Config/Local.xcconfig
+
+# macOS
+.DS_Store
