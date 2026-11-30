@@ -67,7 +67,7 @@ Butuh Mac dengan **macOS 14 dan Xcode 15 atau lebih baru**.
 
 5. Jalankan dengan ⌘R. Widget langsung muncul di desktop, dan ikon Deskboard muncul di menu bar.
 
-> Widget WidgetKit (Notification Center / desktop Sonoma) hanya muncul kalau app ditandatangani dengan Team. Kalau widget belum muncul, jalankan app sekali dari folder Applications.
+> **Team wajib diisi.** Entitlement Keychain Sharing (untuk login Google) dan widget WidgetKit butuh app yang ditandatangani dengan Team; tanpa Team, app bisa gagal dibuka. Widget di Notification Center / desktop Sonoma hanya muncul kalau app ditandatangani dengan Team. Kalau widget belum muncul, jalankan app sekali dari folder Applications.
 
 ### Pintasan keyboard
 

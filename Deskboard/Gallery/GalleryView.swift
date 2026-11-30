@@ -110,6 +110,7 @@ struct GalleryView: View {
         .sheet(item: $selected) { PhotoDetailView(photo: $0) }
     }
 
+    @MainActor
     private func importData(_ items: [Data]) async {
         guard !items.isEmpty else { return }
         isImporting = true
