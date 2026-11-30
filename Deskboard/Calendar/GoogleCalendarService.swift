@@ -44,8 +44,12 @@ final class GoogleCalendarService: ObservableObject {
     private let baseURL = URL(string: "https://www.googleapis.com/calendar/v3")!
 
     var isConfigured: Bool {
-        guard let id = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String else { return false }
-        return id.hasSuffix(".apps.googleusercontent.com")
+        guard let id = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String,
+              id.hasSuffix(".apps.googleusercontent.com") else { return false }
+        // Sign-In juga butuh URL scheme reversed client ID, kalau tidak SDK akan crash saat login.
+        let schemes = (Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] ?? [])
+            .flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        return schemes.contains { $0.hasPrefix("com.googleusercontent.apps.") }
     }
 
     var isSignedIn: Bool { user != nil }

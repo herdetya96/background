@@ -19,7 +19,7 @@ struct ToggleTodoIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard let uuid = UUID(uuidString: todoID) else { return .result() }
         let context = ModelContext(SharedModelContainer.shared)
-        let descriptor = FetchDescriptor<TodoItem>(predicate: #Predicate { $0.id == uuid })
+        let descriptor = FetchDescriptor<TodoItem>(predicate: #Predicate<TodoItem> { $0.id == uuid })
         if let item = try context.fetch(descriptor).first {
             item.toggle()
             try context.save()

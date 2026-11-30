@@ -26,7 +26,7 @@ enum WidgetData {
 
     static func openTodos(limit: Int = 8) -> (items: [TodoSnapshot], remaining: Int) {
         let descriptor = FetchDescriptor<TodoItem>(
-            predicate: #Predicate { $0.isDone == false },
+            predicate: #Predicate<TodoItem> { $0.isDone == false },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
         let todos = (try? context().fetch(descriptor)) ?? []
@@ -49,28 +49,28 @@ enum WidgetData {
 
     static func todosCompletedToday() -> Int {
         let start = Calendar.current.startOfDay(for: Date())
-        let descriptor = FetchDescriptor<TodoItem>(predicate: #Predicate { $0.isDone == true })
+        let descriptor = FetchDescriptor<TodoItem>(predicate: #Predicate<TodoItem> { $0.isDone == true })
         let done = (try? context().fetch(descriptor)) ?? []
         return done.filter { ($0.completedAt ?? .distantPast) >= start }.count
     }
 
     static func todosDueToday() -> Int {
         let cal = Calendar.current
-        let descriptor = FetchDescriptor<TodoItem>(predicate: #Predicate { $0.isDone == false })
+        let descriptor = FetchDescriptor<TodoItem>(predicate: #Predicate<TodoItem> { $0.isDone == false })
         let open = (try? context().fetch(descriptor)) ?? []
         return open.filter { $0.dueDate.map(cal.isDateInToday) ?? false }.count
     }
 
     static func focusSecondsToday() -> Double {
         let start = Calendar.current.startOfDay(for: Date())
-        let descriptor = FetchDescriptor<FocusSession>(predicate: #Predicate { $0.endedAt >= start })
+        let descriptor = FetchDescriptor<FocusSession>(predicate: #Predicate<FocusSession> { $0.endedAt >= start })
         let sessions = (try? context().fetch(descriptor)) ?? []
         return sessions.reduce(0) { $0 + $1.durationSeconds }
     }
 
     static func focusCountToday() -> Int {
         let start = Calendar.current.startOfDay(for: Date())
-        let descriptor = FetchDescriptor<FocusSession>(predicate: #Predicate { $0.endedAt >= start })
+        let descriptor = FetchDescriptor<FocusSession>(predicate: #Predicate<FocusSession> { $0.endedAt >= start })
         return (try? context().fetchCount(descriptor)) ?? 0
     }
 
@@ -83,7 +83,7 @@ enum WidgetData {
 
     static func todayMood() -> String? {
         let start = Calendar.current.startOfDay(for: Date())
-        let descriptor = FetchDescriptor<DiaryEntry>(predicate: #Predicate { $0.date >= start })
+        let descriptor = FetchDescriptor<DiaryEntry>(predicate: #Predicate<DiaryEntry> { $0.date >= start })
         let entries = (try? context().fetch(descriptor)) ?? []
         return entries.first { Calendar.current.isDateInToday($0.date) }?.mood
     }

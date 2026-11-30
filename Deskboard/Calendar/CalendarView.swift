@@ -71,7 +71,10 @@ struct CalendarView: View {
 
     private var dayEvents: [CalendarEvent] {
         monthEvents.filter { $0.occurs(on: selectedDay) }
-            .sorted { ($0.isAllDay ? 0 : 1, $0.start) < ($1.isAllDay ? 0 : 1, $1.start) }
+            .sorted { lhs, rhs in
+                if lhs.isAllDay != rhs.isAllDay { return lhs.isAllDay }
+                return lhs.start < rhs.start
+            }
     }
 
     private var dayTodos: [TodoItem] {
