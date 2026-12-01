@@ -27,6 +27,7 @@ targets:
   Deskboard:
     type: application
     platform: macOS
+    scheme: {}
     sources:
       - path: Deskboard
       - path: Shared

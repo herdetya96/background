@@ -1,0 +1,88 @@
+name: Build DMG
+
+# Build Deskboard di runner macOS lalu kemas jadi .dmg.
+# Hasilnya di tab Actions → run terbaru → Artifacts → "Deskboard-dmg".
+# Push tag v* (mis. v1.0.0) untuk sekalian membuat GitHub Release berisi DMG.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    tags: ["v*"]
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Info Xcode
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Pasang XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: |
+          xcodegen generate
+          # Build CI tidak punya Team/provisioning profile: hapus entitlement Keychain Sharing
+          # (entitlement terbatas — app ad-hoc yang memilikinya akan ditolak macOS saat dibuka).
+          /usr/libexec/PlistBuddy -c "Delete :keychain-access-groups" Deskboard/Deskboard.entitlements || true
+
+      - name: Build (ad-hoc signed)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Deskboard.xcodeproj \
+            -scheme Deskboard \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*(deprecated|will never)|BUILD (SUCCEEDED|FAILED)|\*\* " || true
+          test -d build/Build/Products/Release/Deskboard.app
+
+      - name: Ringkasan error kompilasi
+        if: failure()
+        run: grep -E "error:" build.log | sort -u | head -100 || true
+
+      - name: Buat DMG
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build/Build/Products/Release/Deskboard.app/Contents/Info.plist)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p dist/stage
+          cp -R build/Build/Products/Release/Deskboard.app dist/stage/
+          ln -s /Applications dist/stage/Applications
+          hdiutil create -volname "Deskboard" -srcfolder dist/stage -ov -format UDZO "dist/Deskboard-$VERSION.dmg"
+          ls -lh dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deskboard-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+
+      - name: GitHub Release (untuk tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.dmg
