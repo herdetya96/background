@@ -134,12 +134,16 @@ struct MenuBarView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Widget di desktop", isOn: $appState.showDesktopWidgets)
+            Toggle("Notch (Dynamic Island)", isOn: $appState.showNotch)
             HStack {
                 Button(appState.isEditingDesktop ? "Selesai mengatur" : "Atur widget desktop") {
                     appState.isEditingDesktop.toggle()
                 }
                 Spacer()
-                Button { openSettings() } label: { Image(systemName: "gearshape") }
+                Button {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openSettings()
+                } label: { Image(systemName: "gearshape") }
                     .buttonStyle(.borderless)
                     .help("Pengaturan")
                 Button("Keluar") { NSApp.terminate(nil) }

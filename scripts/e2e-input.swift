@@ -18,6 +18,9 @@ case "click":
     post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
     usleep(80_000)
     post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
+case "move":
+    let point = CGPoint(x: Double(args[2])!, y: Double(args[3])!)
+    post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
 case "type":
     for scalar in args[2].utf16 {
         var char = scalar

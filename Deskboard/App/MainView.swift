@@ -30,6 +30,8 @@ struct MainView: View {
                 }
             }
         }
+        .onAppear { DockPolicy.mainWindowAppeared() }
+        .onDisappear { DockPolicy.mainWindowDisappeared() }
     }
 
     private func row(_ module: AppModule) -> some View {

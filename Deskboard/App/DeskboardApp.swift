@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 E2E.log("main windows closed")
             }
             DesktopLayerController.shared.start()
+            NotchController.shared.start()
             await GoogleCalendarService.shared.restore()
         }
     }

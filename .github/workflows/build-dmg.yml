@@ -101,6 +101,14 @@ jobs:
             echo "klik input tugas di $X,$Y"; swift scripts/e2e-input.swift click $X $Y; sleep 1
             swift scripts/e2e-input.swift type "Halo dari CI"; swift scripts/e2e-input.swift return; sleep 2
           fi
+          # Notch: arahkan kursor ke notch → harus melebar; lalu klik play di panel notch.
+          N=$(grep "^E2E notch rect" e2e.txt | tail -1)
+          echo "notch: $N"
+          if [ -n "$N" ]; then
+            NX=$(echo "$N" | awk '{print $4 + $6 / 2}'); NY=$(echo "$N" | awk '{print $5 + 4}')
+            swift scripts/e2e-input.swift move $NX $NY; sleep 1.5
+            screencapture -x -C notch.png || true
+          fi
           screencapture -x -C shot.png || true
           echo "--- log akhir"; grep "^E2E" e2e.txt | tail -40
           kill $PID 2>/dev/null || true
@@ -108,6 +116,10 @@ jobs:
             sips -Z 1400 shot.png --out shot-small.png >/dev/null
             cp shot-small.png dist/e2e-screen.png
             echo "SNAPSHOT-BEGIN e2e"; base64 -i shot-small.png | fold -w 2000; echo "SNAPSHOT-END e2e"
+          fi
+          if [ -f notch.png ]; then
+            sips -Z 1400 notch.png --out notch-small.png >/dev/null
+            echo "SNAPSHOT-BEGIN notch"; base64 -i notch-small.png | fold -w 2000; echo "SNAPSHOT-END notch"
           fi
 
       - name: Upload artifact

@@ -91,6 +91,16 @@ final class AppState: ObservableObject {
         didSet { AppGroup.defaults.set(layerMode.rawValue, forKey: "desktop.layer"); DesktopLayerController.shared.refresh() }
     }
 
+    /// Panel notch (Dynamic Island ala Mac) di tengah atas layar.
+    @Published var showNotch: Bool {
+        didSet { AppGroup.defaults.set(showNotch, forKey: "notch.show"); NotchController.shared.refresh() }
+    }
+
+    /// Sembunyikan ikon Dock saat jendela utama ditutup (app tetap jalan di latar belakang).
+    @Published var hideDockWhenClosed: Bool {
+        didSet { AppGroup.defaults.set(hideDockWhenClosed, forKey: "dock.hideWhenClosed"); DockPolicy.update() }
+    }
+
     /// Indeks layar tempat widget desktop ditampilkan (0 = layar utama).
     @Published var screenIndex: Int {
         didSet { AppGroup.defaults.set(screenIndex, forKey: "desktop.screen"); DesktopLayerController.shared.refresh() }
@@ -101,6 +111,8 @@ final class AppState: ObservableObject {
         showDesktopWidgets = defaults.object(forKey: "desktop.show") as? Bool ?? true
         layerMode = DesktopLayerMode(rawValue: defaults.string(forKey: "desktop.layer") ?? "") ?? .aboveIcons
         screenIndex = defaults.integer(forKey: "desktop.screen")
+        showNotch = defaults.object(forKey: "notch.show") as? Bool ?? true
+        hideDockWhenClosed = defaults.object(forKey: "dock.hideWhenClosed") as? Bool ?? true
     }
 
     func open(_ module: AppModule) {

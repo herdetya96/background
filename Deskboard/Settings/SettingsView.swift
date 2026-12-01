@@ -40,6 +40,13 @@ private struct GeneralSettingsTab: View {
                     Text(launchError).font(.caption).foregroundStyle(.red)
                 }
             }
+            Section("Latar belakang") {
+                Toggle("Sembunyikan ikon Dock saat jendela ditutup", isOn: $appState.hideDockWhenClosed)
+                Toggle("Tampilkan notch (Dynamic Island) di tengah atas layar", isOn: $appState.showNotch)
+                Text("Menutup jendela (✕) tidak menghentikan Deskboard — widget desktop, notch, dan ikon menu bar tetap jalan. Pilih Keluar di menu bar atau ⌘Q untuk berhenti.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Widget desktop") {
                 Toggle("Tampilkan widget di desktop", isOn: $appState.showDesktopWidgets)
                 Picker("Lapisan", selection: $appState.layerMode) {
