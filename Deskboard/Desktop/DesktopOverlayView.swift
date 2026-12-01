@@ -11,6 +11,7 @@ struct DesktopOverlayView: View {
     @State private var dragOffset: CGSize = .zero
     @State private var showAddMenu = false
 
+    static let canvasSpace = "desktopCanvas"
     static let smallSide: CGFloat = 180
     static let spacing: CGFloat = 16
 
@@ -31,6 +32,11 @@ struct DesktopOverlayView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .coordinateSpace(name: Self.canvasSpace)
+            .onPreferenceChange(WidgetFramesKey.self) { frames in
+                let rects = Array(frames.values)
+                Task { @MainActor in DesktopLayerController.shared.updateHitRects(rects) }
+            }
         }
         .onAppear(perform: seedIfNeeded)
     }
@@ -45,6 +51,16 @@ struct DesktopOverlayView: View {
 
         DesktopWidgetCard(kind: widget.kind)
             .frame(width: size.width, height: size.height)
+            // Laporkan posisi kartu ke controller: hanya area ini yang menangkap klik,
+            // sisanya diteruskan ke desktop (ikon & file tetap bisa diklik/digeser).
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: WidgetFramesKey.self,
+                        value: [widget.id: proxy.frame(in: .named(Self.canvasSpace))]
+                    )
+                }
+            }
             .overlay(alignment: .topLeading) {
                 if editing {
                     Button {
@@ -227,5 +243,14 @@ struct DesktopOverlayView: View {
         appState.open(module)
         NSApp.activate(ignoringOtherApps: true)
         NSWorkspace.shared.open(DeepLink.url(module.rawValue))
+    }
+}
+
+/// Kumpulan frame kartu widget (koordinat kanvas, origin kiri-atas).
+struct WidgetFramesKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }

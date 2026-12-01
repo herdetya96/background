@@ -21,6 +21,11 @@ final class DesktopLayerController {
     private var window: DesktopWindow?
     private var screenObserver: NSObjectProtocol?
 
+    /// Area kartu widget (koordinat jendela, origin kiri-atas).
+    private var hitRects: [CGRect] = []
+    /// Memantau posisi kursor supaya klik di luar widget tembus ke desktop.
+    private var mouseTimer: Timer?
+
     private init() {}
 
     func start() {
@@ -68,16 +73,20 @@ final class DesktopLayerController {
         let desktopLevel = Int(CGWindowLevelForKey(.desktopWindow))
 
         if state.isEditingDesktop {
-            // Saat mengatur tata letak: di atas ikon & bisa diklik.
+            // Saat mengatur tata letak: seluruh lapisan bisa diklik (ikon desktop sementara tertutup).
             window.level = NSWindow.Level(rawValue: iconLevel + 1)
+            stopMouseTracking()
             window.ignoresMouseEvents = false
         } else {
             switch state.layerMode {
             case .aboveIcons:
+                // Di atas ikon, tapi hanya area widget yang menangkap klik.
                 window.level = NSWindow.Level(rawValue: iconLevel + 1)
-                window.ignoresMouseEvents = false
+                startMouseTracking()
+                updatePassthrough()
             case .behindIcons:
                 window.level = NSWindow.Level(rawValue: desktopLevel + 1)
+                stopMouseTracking()
                 window.ignoresMouseEvents = true
             }
         }
@@ -85,7 +94,42 @@ final class DesktopLayerController {
         if state.showDesktopWidgets || state.isEditingDesktop {
             window.orderFrontRegardless()
         } else {
+            stopMouseTracking()
             window.orderOut(nil)
+        }
+    }
+
+    func updateHitRects(_ rects: [CGRect]) {
+        hitRects = rects
+        updatePassthrough()
+    }
+
+    // MARK: Klik tembus
+
+    private func startMouseTracking() {
+        guard mouseTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { _ in
+            MainActor.assumeIsolated { DesktopLayerController.shared.updatePassthrough() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        mouseTimer = timer
+    }
+
+    private func stopMouseTracking() {
+        mouseTimer?.invalidate()
+        mouseTimer = nil
+    }
+
+    /// Jendela hanya menerima mouse kalau kursor ada di atas sebuah widget.
+    private func updatePassthrough() {
+        guard let window, mouseTimer != nil else { return }
+        let mouse = NSEvent.mouseLocation          // koordinat layar, origin kiri-bawah
+        let frame = window.frame
+        let point = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+        // Sedikit kelonggaran untuk tombol hapus & bayangan.
+        let overWidget = hitRects.contains { $0.insetBy(dx: -10, dy: -10).contains(point) }
+        if window.ignoresMouseEvents == overWidget {
+            window.ignoresMouseEvents = !overWidget
         }
     }
 
