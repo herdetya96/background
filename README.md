@@ -41,6 +41,39 @@ Deskboard/                  App macOS
 DeskboardWidgets/           Widget extension macOS
 ```
 
+## Unduh DMG (tanpa Xcode)
+
+Setiap push, GitHub Actions mem-build app di runner macOS lalu membuat `Deskboard-<versi>.dmg`:
+
+1. Buka tab **Actions** di repo → workflow **Build DMG** → run terbaru yang hijau.
+2. Di bagian **Artifacts**, unduh **Deskboard-dmg** (berupa .zip berisi .dmg).
+3. Buka DMG-nya, lalu seret **Deskboard** ke **Applications**.
+4. Karena build ini tidak ditandatangani Apple Developer ID, macOS akan memblokirnya saat pertama dibuka. Buka **Pengaturan Sistem → Privasi & Keamanan → "Tetap Buka"**, atau jalankan:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Deskboard.app
+   ```
+
+Workflow juga bisa dijalankan manual (tombol **Run workflow**). Push tag `v*` (mis. `v1.0.0`) untuk sekalian membuat **GitHub Release** berisi DMG.
+
+> **Batasan DMG dari CI:** build ini ad-hoc (tanpa Team), jadi entitlement Keychain Sharing dilepas. Akibatnya **login Google kemungkinan tidak bisa tersimpan**, dan **widget macOS (Notification Center) bisa tidak muncul**. Widget desktop, menu bar, tugas, diary, sticky notes, galeri, pomodoro, dan wallpaper tetap jalan. Untuk semua fitur, build sendiri dengan Team-mu (lihat bawah).
+
+## Build DMG sendiri (semua fitur)
+
+Setelah langkah "Cara menjalankan" no. 1–2 di bawah (XcodeGen terpasang dan Team terisi):
+
+```bash
+./scripts/build-dmg.sh
+```
+
+Hasilnya `build/Deskboard-<versi>.dmg`, ditandatangani dengan Team-mu. Untuk dibagikan ke orang lain tanpa peringatan Gatekeeper (butuh Apple Developer Program berbayar):
+
+```bash
+NOTARY_PROFILE=nama-profil ./scripts/build-dmg.sh developer-id
+```
+
+`nama-profil` dibuat sekali dengan `xcrun notarytool store-credentials`.
+
 ## Cara menjalankan
 
 Butuh Mac dengan **macOS 14 dan Xcode 15 atau lebih baru**.
