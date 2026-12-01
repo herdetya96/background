@@ -3,8 +3,10 @@ import SwiftData
 import SwiftUI
 
 // Widget desktop sesuai desain Figma "shother-2" (frame "Emerald grid background"):
-// pomodoro (dial), taskboard, dan photodump. Ukuran & posisi elemen mengikuti desain
-// (satuan point, origin kiri-atas tiap widget). Font Inter di desain diganti font sistem (SF Pro).
+// pomodoro (dial), taskboard, dan photodump. Semua nilai (posisi, ukuran, gradien,
+// efek bayangan, path vektor) diambil dari properti node lewat Figma MCP.
+// Arah gradien = gradientTransform Figma yang dikonversi ke titik awal/akhir.
+// Blur Figma (CSS) ≈ 2× radius shadow SwiftUI. Font Inter diganti font sistem (SF Pro).
 
 enum EmeraldDesign {
     /// Ukuran bingkai tiap widget, termasuk ruang untuk bayangan & stiker label.
@@ -24,6 +26,11 @@ extension DesktopWidgetKind {
         default: return false
         }
     }
+}
+
+/// Warna dari komponen RGB 0...1 (format Figma).
+private func fig(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> Color {
+    Color(red: r, green: g, blue: b).opacity(a)
 }
 
 private extension View {
@@ -52,17 +59,17 @@ struct StickerLabel: View {
             .tracking(-0.98)
         ZStack {
             // Siluet putih: salinan teks putih yang digeser melingkar.
-            ForEach(0..<16, id: \.self) { index in
-                let radians = Double(index) / 16 * 2 * .pi
+            // Stroke putih OUTSIDE 3.59 pt (Figma) — salinan teks putih yang digeser melingkar.
+            ForEach(0..<24, id: \.self) { index in
+                let radians = Double(index) / 24 * 2 * .pi
                 label
                     .foregroundStyle(Color.white)
-                    .offset(x: cos(radians) * 3.5, y: sin(radians) * 3.5)
+                    .offset(x: cos(radians) * 3.59, y: sin(radians) * 3.59)
             }
             label.foregroundStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
         }
         .fixedSize()
         .compositingGroup()
-        .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
         .rotationEffect(.degrees(angle))
         .allowsHitTesting(false)
     }
@@ -82,32 +89,24 @@ struct PomodoroDialWidget: View {
             // Piringan bawah (memberi kesan tebal) — Ellipse 3.
             Circle()
                 .fill(LinearGradient(
-                    stops: [
-                        .init(color: Color(hex: "D9D9D9"), location: 0),
-                        .init(color: Color(hex: "D9D9D9"), location: 0.5),
-                        .init(color: Color(hex: "B0B0B0"), location: 1)
-                    ],
-                    startPoint: .top, endPoint: .bottom
+                    colors: [fig(0.851, 0.851, 0.851), fig(0.451, 0.451, 0.451)],
+                    startPoint: UnitPoint(x: 0.484, y: 0.514), endPoint: UnitPoint(x: 0.499, y: 1.724)
                 ))
                 .emeraldDropShadow()
                 .place(40, 26, 263, 263)
 
             // Piringan atas — Ellipse 4.
             Circle()
-                .fill(Color(hex: "D9D9D9"))
+                .fill(fig(0.851, 0.851, 0.851))
                 .emeraldDropShadow()
                 .place(40, 16, 263, 263)
 
             // Muka gelap — Ellipse 5.
             Circle()
-                .fill(LinearGradient(
-                    stops: [
-                        .init(color: Color(hex: "353535"), location: 0),
-                        .init(color: Color(hex: "222222"), location: 0.5),
-                        .init(color: Color(hex: "080808"), location: 1)
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                ))
+                .fill(
+                    LinearGradient(colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)], startPoint: .bottom, endPoint: .top)
+                        .shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4))
+                )
                 .place(48, 24, 247, 247)
 
             ring.place(56, 32, 232, 232)
@@ -126,33 +125,27 @@ struct PomodoroDialWidget: View {
             PlayPauseButton(isRunning: pomodoro.isRunning) { pomodoro.toggle() }
                 .place(138, 193, 66, 39)
 
-            StickerLabel(text: "pomodoro", colors: [Color(hex: "015626"), Color(hex: "0B900E")], angle: 12.73)
+            StickerLabel(text: "pomodoro", colors: [fig(0.003, 0.339, 0.149), fig(0.045, 0.564, 0.054)], angle: 12.73)
                 .frame(width: 121, height: 55)
                 .offset(x: 176, y: 12)
         }
         .frame(width: EmeraldDesign.pomodoroSize.width, height: EmeraldDesign.pomodoroSize.height, alignment: .topLeading)
     }
 
-    /// Cincin oranye — Ellipse 6. Bagian yang menyala = sisa waktu fase ini.
+    /// Cincin oranye — Ellipse 6 (arc, innerRadius 0.955 → tebal 5.19 pt, mulai dari atas).
+    /// Bagian yang menyala = sisa waktu fase ini; saat penuh identik dengan desain.
     private var ring: some View {
+        let thickness: CGFloat = 116 * (1 - 0.955)
         let gradient = LinearGradient(
-            stops: [
-                .init(color: Color(hex: "333333"), location: 0),
-                .init(color: Color(hex: "8A3A12"), location: 0.22),
-                .init(color: Color(hex: "D44A0A"), location: 0.45),
-                .init(color: Color(hex: "D1480A"), location: 1)
-            ],
-            startPoint: .top, endPoint: .bottom
+            colors: [fig(1, 0.349, 0.047), fig(0.246, 0.246, 0.246)],
+            startPoint: UnitPoint(x: 0.476, y: 0.351), endPoint: UnitPoint(x: 0.5, y: 0.022)
         )
-        return ZStack {
-            Circle().inset(by: 2.5).stroke(Color(hex: "333333").opacity(0.55), lineWidth: 5)
-            Circle()
-                .inset(by: 2.5)
-                .trim(from: 0, to: max(0.0001, 1 - pomodoro.progress))
-                .rotation(.degrees(-90))
-                .stroke(gradient, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .animation(.linear(duration: 1), value: pomodoro.progress)
-        }
+        return Circle()
+            .inset(by: thickness / 2)
+            .trim(from: 0, to: max(0.0001, 1 - pomodoro.progress))
+            .rotation(.degrees(-90))
+            .stroke(gradient.shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4)), lineWidth: thickness)
+            .animation(.linear(duration: 1), value: pomodoro.progress)
     }
 
     /// Strip pilihan durasi (menit) dengan panah kiri/kanan — Frame 7.
@@ -167,9 +160,17 @@ struct PomodoroDialWidget: View {
                                     .font(.system(size: 20, weight: .bold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                                     .frame(width: 37, height: 23)
-                                    .background(Color(hex: "5C5C5C"), in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Color.white, lineWidth: selectedMinutes == minutes ? 1 : 0))
+                                    .background(fig(0.361, 0.361, 0.361), in: Capsule())
+                                    .overlay {
+                                        if selectedMinutes == minutes {
+                                            Capsule().strokeBorder(
+                                                LinearGradient(colors: [fig(1, 1, 1), fig(0.6, 0.6, 0.6)], startPoint: .top, endPoint: .bottom),
+                                                lineWidth: 1
+                                            )
+                                        }
+                                    }
                             }
                             .buttonStyle(.plain)
                             .id(minutes)
@@ -181,15 +182,18 @@ struct PomodoroDialWidget: View {
                 }
                 .frame(width: 132, height: 25)
                 .background(
-                    LinearGradient(colors: [Color(hex: "3F3F3F"), Color(hex: "363636")], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(
+                        colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)],
+                        startPoint: UnitPoint(x: 0.502, y: 5.028), endPoint: UnitPoint(x: 0.502, y: 0.377)
+                    )
                 )
                 .clipShape(Capsule())
                 .offset(x: 106, y: 79)
 
                 ArrowButton(pointsLeft: true) { step(-1, proxy: proxy) }
-                    .place(91, 81, 16, 21)
+                    .place(91, 81.5, 16, 20)
                 ArrowButton(pointsLeft: false) { step(1, proxy: proxy) }
-                    .place(237, 81, 16, 21)
+                    .place(237, 81.5, 16, 20)
             }
             .onAppear { proxy.scrollTo(selectedMinutes, anchor: .center) }
         }
@@ -221,29 +225,41 @@ private struct ArrowButton: View {
 
     var body: some View {
         Button(action: action) {
-            Triangle()
-                .fill(Color(hex: "646464"))
-                .frame(width: 7, height: 9)
+            Triangle(cornerRadius: 1.1)
+                .fill(fig(0.393, 0.393, 0.393))
+                .frame(width: 7.975, height: 11)
                 .rotationEffect(.degrees(pointsLeft ? 180 : 0))
-                .frame(width: 16, height: 21)
+                .frame(width: 16, height: 20)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
+/// Segitiga "M 0 0 L 0 H L W H/2 Z" (path vektor Figma) dengan sudut membulat.
 private struct Triangle: Shape {
+    var cornerRadius: CGFloat = 0
+
     func path(in rect: CGRect) -> Path {
+        let a = CGPoint(x: rect.minX, y: rect.minY)
+        let b = CGPoint(x: rect.minX, y: rect.maxY)
+        let c = CGPoint(x: rect.maxX, y: rect.midY)
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        guard cornerRadius > 0 else {
+            path.move(to: a); path.addLine(to: b); path.addLine(to: c); path.closeSubpath()
+            return path
+        }
+        // Mulai di tengah sisi a→b supaya ketiga sudut dibulatkan.
+        path.move(to: CGPoint(x: a.x, y: (a.y + b.y) / 2))
+        path.addArc(tangent1End: b, tangent2End: c, radius: cornerRadius)
+        path.addArc(tangent1End: c, tangent2End: a, radius: cornerRadius)
+        path.addArc(tangent1End: a, tangent2End: b, radius: cornerRadius)
         path.closeSubpath()
         return path
     }
 }
 
-/// Tombol play/pause oranye — Frame 8.
+/// Tombol play/pause oranye — Frame 8 (66×39, radius 20).
 private struct PlayPauseButton: View {
     let isRunning: Bool
     let action: () -> Void
@@ -252,30 +268,34 @@ private struct PlayPauseButton: View {
         Button(action: action) {
             ZStack {
                 Capsule()
-                    .fill(LinearGradient(
-                        stops: [
-                            .init(color: Color(hex: "FECF87"), location: 0),
-                            .init(color: Color(hex: "FFB067"), location: 0.25),
-                            .init(color: Color(hex: "FE8A3F"), location: 0.5),
-                            .init(color: Color(hex: "FE6A1F"), location: 0.72),
-                            .init(color: Color(hex: "DF672F"), location: 1)
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    ))
-                    .shadow(color: .black.opacity(0.35), radius: 9, y: 9)
+                    .fill(
+                        LinearGradient(
+                            colors: [fig(1, 0.349, 0.047), fig(1, 0.837, 0.556)],
+                            startPoint: UnitPoint(x: 0.5, y: 0.848), endPoint: UnitPoint(x: 0.5, y: 0.021)
+                        )
+                        .shadow(.inner(color: fig(0.434, 0.153, 0.002, 0.25), radius: 1.5, y: -6))
+                        .shadow(.inner(color: fig(1, 1, 1, 0.25), radius: 2, y: -3))
+                    )
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+                    .shadow(color: fig(1, 0.424, 0.125, 0.1), radius: 7, y: 4)
+                    .shadow(color: .black.opacity(0.55), radius: 7, y: 14)
+                    .shadow(color: fig(1, 0.406, 0.363, 0.05), radius: 7, y: 5)
+
+                // Ikon — Vector 1 (14.5×20, radius 2, gradien putih → #EEEEEE).
+                let iconFill = LinearGradient(colors: [fig(1, 1, 1), fig(0.936, 0.936, 0.936)], startPoint: .top, endPoint: .bottom)
                 if isRunning {
-                    HStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 1.5).frame(width: 4.5, height: 16)
-                        RoundedRectangle(cornerRadius: 1.5).frame(width: 4.5, height: 16)
+                    HStack(spacing: 4.5) {
+                        RoundedRectangle(cornerRadius: 2).fill(iconFill).frame(width: 5, height: 18)
+                        RoundedRectangle(cornerRadius: 2).fill(iconFill).frame(width: 5, height: 18)
                     }
-                    .foregroundStyle(Color(hex: "F6F6F6"))
                 } else {
-                    Triangle()
-                        .fill(Color(hex: "F6F6F6"))
+                    Triangle(cornerRadius: 2)
+                        .fill(iconFill)
                         .frame(width: 14.5, height: 20)
-                        .offset(x: 1.5)
+                        .position(x: 27.5 + 7.25, y: 9 + 10)
                 }
             }
+            .frame(width: 66, height: 39)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -305,13 +325,13 @@ struct TaskboardWidget: View {
         ZStack(alignment: .topLeading) {
             // Kartu — Rectangle 7.
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: "D9D9D9"), Color(hex: "E5E5E5")], startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: [fig(0.851, 0.851, 0.851), fig(0.897, 0.897, 0.897)], startPoint: .top, endPoint: .bottom))
                 .place(16, 18, 271, 412)
 
             Text(Fmt.date(Date(), "d MMM yyyy"))
                 .font(.system(size: 10))
                 .tracking(-0.4)
-                .foregroundStyle(Color(hex: "4E4E4E"))
+                .foregroundStyle(fig(0.307, 0.307, 0.307))
                 .frame(width: 120, alignment: .trailing)
                 .offset(x: 154, y: 32)
 
@@ -336,7 +356,7 @@ struct TaskboardWidget: View {
 
             inputBar.place(24, 387, 257, 32)
 
-            StickerLabel(text: "taskboard", colors: [Color(hex: "A0A300"), Color(hex: "FFA245")], angle: -11.82)
+            StickerLabel(text: "taskboard", colors: [fig(0.627, 0.638, 0), fig(1, 0.635, 0.269)], angle: -11.82)
                 .frame(width: 118, height: 53)
                 .offset(x: 5, y: 7)
         }
@@ -352,7 +372,7 @@ struct TaskboardWidget: View {
                     Text("apa yang mau kamu lakukan hari ini?")
                         .font(.system(size: 10))
                         .tracking(-0.4)
-                        .foregroundStyle(Color(hex: "A8A8A8"))
+                        .foregroundStyle(fig(0.659, 0.659, 0.659))
                         .allowsHitTesting(false)
                 }
                 TextField("", text: $newTitle)
@@ -361,6 +381,7 @@ struct TaskboardWidget: View {
                     .foregroundStyle(Color.black)
                     .onSubmit(add)
             }
+            // Tombol "add task" — Frame 9.
             Button(action: add) {
                 Text("add task")
                     .font(.system(size: 8, weight: .medium))
@@ -369,20 +390,19 @@ struct TaskboardWidget: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background {
-                        Capsule().fill(LinearGradient(
-                            stops: [.init(color: Color(hex: "474747"), location: 0.02), .init(color: .black, location: 0.85)],
-                            startPoint: .top, endPoint: .bottom
-                        ))
-                    }
-                    .overlay {
-                        // Kilau dalam (inset shadow) di sisi bawah.
                         Capsule()
-                            .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.18)], startPoint: .center, endPoint: .bottom))
-                            .allowsHitTesting(false)
+                            .fill(
+                                LinearGradient(
+                                    colors: [fig(0, 0, 0), fig(0.279, 0.279, 0.279)],
+                                    startPoint: UnitPoint(x: 0.5, y: 0.848), endPoint: UnitPoint(x: 0.5, y: 0.021)
+                                )
+                                .shadow(.inner(color: fig(0.333, 0.308, 0.295, 0.25), radius: 1.5, y: -6))
+                                .shadow(.inner(color: fig(1, 1, 1, 0.25), radius: 2, y: -3))
+                            )
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
+                            .shadow(color: fig(1, 0.406, 0.363, 0.05), radius: 7, y: 5)
                     }
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
-                    .shadow(color: Color(hex: "FF675D").opacity(0.05), radius: 7, y: 5)
-                    .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
             }
             .buttonStyle(.plain)
         }
@@ -419,7 +439,7 @@ private struct TaskboardRow: View {
                             .font(.system(size: 7, weight: .heavy))
                             .foregroundStyle(.white)
                     } else {
-                        Circle().strokeBorder(Color(hex: todo.priority == .high ? "FF6B5D" : "D9D9D9"), lineWidth: 1)
+                        Circle().strokeBorder(todo.priority == .high ? Color(hex: "FF6B5D") : fig(0.851, 0.851, 0.851), lineWidth: 1)
                     }
                 }
                 .frame(width: 15, height: 15)
@@ -467,11 +487,7 @@ private struct TaskboardRow: View {
                 Divider()
                 Button("Hapus tugas", role: .destructive, action: onDelete)
             } label: {
-                Image(systemName: "ellipsis")
-                    .rotationEffect(.degrees(90))
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(hex: "676767").opacity(0.75))
-                    .frame(width: 12, height: 12)
+                KebabIcon()
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -485,6 +501,21 @@ private struct TaskboardRow: View {
     private static func day(offset: Int) -> Date? {
         let cal = Calendar.current
         return cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: Date()))
+    }
+}
+
+/// Ikon tiga titik — Frame (12×12): titik Ø0.667 + stroke 1 pt round, warna #686868.
+private struct KebabIcon: View {
+    var body: some View {
+        Canvas { context, _ in
+            let color = fig(0.408, 0.408, 0.408)
+            for centerY in [2.1667, 6.0, 9.8333] {
+                let d = 0.6667 + 1.0
+                context.fill(Path(ellipseIn: CGRect(x: 6 - d / 2, y: centerY - d / 2, width: d, height: d)), with: .color(color))
+            }
+        }
+        .frame(width: 12, height: 12)
+        .contentShape(Rectangle())
     }
 }
 
@@ -509,31 +540,25 @@ struct PhotodumpWidget: View {
             // Lapisan bawah (ketebalan bingkai) — Rectangle 11.
             RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .fill(LinearGradient(
-                    stops: [
-                        .init(color: Color(hex: "D9D9D9"), location: 0.047),
-                        .init(color: Color(hex: "737373"), location: 0.798)
-                    ],
-                    startPoint: UnitPoint(x: 0.55, y: 1), endPoint: UnitPoint(x: 0.45, y: 0)
+                    colors: [fig(0.851, 0.851, 0.851), fig(0.451, 0.451, 0.451)],
+                    startPoint: UnitPoint(x: 0.552, y: 1.097), endPoint: UnitPoint(x: 0.463, y: 0.175)
                 ))
                 .emeraldDropShadow()
                 .place(30, 39, 248, 242)
 
             // Bingkai — Rectangle 12.
             RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(Color(hex: "D9D9D9"))
+                .fill(fig(0.851, 0.851, 0.851))
                 .emeraldDropShadow()
                 .place(30, 29, 248, 238)
 
-            // Layar gelap — Rectangle 13.
-            UnevenRoundedRectangle(topLeadingRadius: 27, topTrailingRadius: 27, style: .continuous)
-                .fill(LinearGradient(
-                    stops: [
-                        .init(color: Color(hex: "2C2C2C"), location: 0),
-                        .init(color: Color(hex: "232323"), location: 0.48),
-                        .init(color: Color(hex: "060606"), location: 1)
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                ))
+            // Layar gelap — Rectangle 13 (sudut atas 30, dua inner shadow).
+            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular)
+                .fill(
+                    LinearGradient(colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)], startPoint: .bottom, endPoint: .top)
+                        .shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4))
+                        .shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4))
+                )
                 .place(33, 32, 242, 187)
 
             // Foto miring — Rectangle 15 (isi dari Galeri).
@@ -558,22 +583,22 @@ struct PhotodumpWidget: View {
             .frame(width: 213.9, height: 145.3)
             .offset(x: 48, y: 53)
 
-            // Pantulan cahaya — Vector 4 & 5.
-            GlareBand(topLeft: 119, topRight: 157, slope: 0.63)
-                .place(60, 33, 158, 186)
+            // Pantulan cahaya — Vector 4 & 5 (path asli Figma).
+            GlareBand(points: [(0, 186), (122.5, 0), (161, 0), (41, 186)])
+                .place(60, 33, 161, 186)
                 .allowsHitTesting(false)
-            GlareBand(topLeft: 119, topRight: 137, slope: 0.63)
-                .place(115, 33, 138, 186)
+            GlareBand(points: [(0, 186), (122.5, 0), (141, 0), (21, 186)])
+                .place(114, 33, 141, 186)
                 .allowsHitTesting(false)
 
             if isDropTargeted {
-                UnevenRoundedRectangle(topLeadingRadius: 27, topTrailingRadius: 27, style: .continuous)
+                UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular)
                     .strokeBorder(Color(hex: "FFA245"), style: StrokeStyle(lineWidth: 3, dash: [7, 5]))
                     .place(33, 32, 242, 187)
                     .allowsHitTesting(false)
             }
 
-            StickerLabel(text: "photodump", colors: [Color(hex: "A0A300"), Color(hex: "FFA245")], angle: 7.08)
+            StickerLabel(text: "photodump", colors: [fig(0.627, 0.638, 0), fig(1, 0.635, 0.269)], angle: 7.08)
                 .frame(width: 135, height: 46)
                 .offset(x: 152, y: 11)
         }
@@ -604,26 +629,19 @@ struct PhotodumpWidget: View {
     }
 }
 
-/// Pita cahaya diagonal tipis di atas foto (memudar ke bawah).
+/// Pita cahaya diagonal — path vektor Figma, isi gradien putih (α1) → #3F3F3F (α0), opacity 10%.
 private struct GlareBand: View {
-    /// Posisi x tepi kiri & kanan pita di baris paling atas.
-    let topLeft: CGFloat
-    let topRight: CGFloat
-    /// Pergeseran x per 1 pt turun.
-    let slope: CGFloat
+    let points: [(CGFloat, CGFloat)]
 
     var body: some View {
-        GeometryReader { geo in
-            let h = geo.size.height
-            Path { path in
-                path.move(to: CGPoint(x: topLeft, y: 0))
-                path.addLine(to: CGPoint(x: topRight, y: 0))
-                path.addLine(to: CGPoint(x: topRight - slope * h, y: h))
-                path.addLine(to: CGPoint(x: topLeft - slope * h, y: h))
-                path.closeSubpath()
-            }
-            .fill(LinearGradient(colors: [Color.white.opacity(0.11), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom))
+        Path { path in
+            guard let first = points.first else { return }
+            path.move(to: CGPoint(x: first.0, y: first.1))
+            for point in points.dropFirst() { path.addLine(to: CGPoint(x: point.0, y: point.1)) }
+            path.closeSubpath()
         }
+        .fill(LinearGradient(colors: [fig(1, 1, 1), fig(0.247, 0.247, 0.247, 0)], startPoint: .top, endPoint: .bottom))
+        .opacity(0.1)
     }
 }
 
