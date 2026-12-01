@@ -74,7 +74,7 @@ jobs:
           PID=$!
           for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
           kill $PID 2>/dev/null || true
-          grep -E "SNAPSHOT-(BEGIN|END|ERROR)" snapshot.txt || { echo "Tidak ada snapshot"; tail -20 snapshot-err.txt; }
+          grep -E "SNAPSHOT-(BEGIN|END|ERROR)|^TEST " snapshot.txt || { echo "Tidak ada snapshot"; tail -20 snapshot-err.txt; }
           awk '/SNAPSHOT-BEGIN desktop/{f=1;next}/SNAPSHOT-END desktop/{f=0}f' snapshot.txt | base64 --decode > dist/snapshot-desktop.png || true
           ls -l dist
           # Cetak ke log (dipakai untuk memeriksa hasil render dari luar runner).

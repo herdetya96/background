@@ -10,6 +10,12 @@ struct DesktopOverlayView: View {
     @State private var draggingID: UUID?
     @State private var dragOffset: CGSize = .zero
     @State private var showAddMenu = false
+    /// Resize langsung: widget yang sedang diubah ukurannya + skala sementaranya.
+    @State private var resizingID: UUID?
+    @State private var liveScale: CGFloat = 1
+
+    static let minScale: CGFloat = 0.5
+    static let maxScale: CGFloat = 2.0
 
     static let canvasSpace = "desktopCanvas"
     static let smallSide: CGFloat = 180
@@ -46,7 +52,7 @@ struct DesktopOverlayView: View {
     @ViewBuilder
     private func card(for widget: DesktopWidget, canvas: CGSize) -> some View {
         let base = Self.cardSize(for: widget.kind)
-        let scale = CGFloat(widget.scale)
+        let scale = resizingID == widget.id ? liveScale : CGFloat(widget.scale)
         let size = CGSize(width: base.width * scale, height: base.height * scale)
         let isDragging = draggingID == widget.id
         let editing = appState.isEditingDesktop
@@ -66,6 +72,15 @@ struct DesktopOverlayView: View {
                         key: WidgetFramesKey.self,
                         value: [widget.id: proxy.frame(in: .named(Self.canvasSpace))]
                     )
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if editing {
+                    ResizeHandle()
+                        .offset(x: 6, y: 6)
+                        .gesture(resizeGesture(for: widget, base: base, canvas: canvas))
+                        .help("Seret untuk mengubah ukuran")
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -91,7 +106,9 @@ struct DesktopOverlayView: View {
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .gesture(dragGesture(for: widget, size: size, canvas: canvas), including: editing ? GestureMask.all : GestureMask.none)
+            // PENTING: `.none` mematikan SEMUA gesture di dalam widget (termasuk tombol).
+            // `.subviews` hanya mematikan gesture seret ini, tombol/teks di dalam tetap aktif.
+            .gesture(dragGesture(for: widget, size: size, canvas: canvas), including: editing ? GestureMask.all : GestureMask.subviews)
             .contextMenu { contextMenu(for: widget, editing: editing) }
             .scaleEffect(isDragging ? 1.04 : 1)
             .shadow(color: .black.opacity(isDragging ? 0.35 : 0), radius: 24, y: 12)
@@ -177,6 +194,36 @@ struct DesktopOverlayView: View {
 
     // MARK: Layout
 
+    /// Seret pegangan ↘ untuk mengubah skala widget (proporsi desain tetap terjaga).
+    private func resizeGesture(for widget: DesktopWidget, base: CGSize, canvas: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { value in
+                let start = CGFloat(widget.scale)
+                if resizingID != widget.id {
+                    resizingID = widget.id
+                    liveScale = start
+                }
+                // Pakai perubahan diagonal rata-rata supaya terasa natural ke segala arah.
+                let grow = (value.translation.width + value.translation.height) / 2
+                let reference = (base.width + base.height) / 2
+                liveScale = min(max(start + grow / reference, Self.minScale), Self.maxScale)
+            }
+            .onEnded { _ in
+                let old = CGFloat(widget.scale)
+                let new = liveScale
+                // Geser titik tengah supaya pojok kiri-atas tidak berpindah.
+                let dx = base.width * (new - old) / 2
+                let dy = base.height * (new - old) / 2
+                if canvas.width > 0, canvas.height > 0 {
+                    widget.centerX += Double(dx / canvas.width)
+                    widget.centerY += Double(dy / canvas.height)
+                }
+                widget.scale = Double((new * 100).rounded() / 100)
+                resizingID = nil
+                Haptics.tap()
+            }
+    }
+
     /// Ukuran dasar tiap jenis widget (sebelum dikali skala pilihan pengguna).
     static func cardSize(for kind: DesktopWidgetKind) -> CGSize {
         let wide = smallSide * 2 + spacing
@@ -192,6 +239,13 @@ struct DesktopOverlayView: View {
 
     private func position(for widget: DesktopWidget, size: CGSize, canvas: CGSize) -> CGPoint {
         var point = CGPoint(x: widget.centerX * canvas.width, y: widget.centerY * canvas.height)
+        if resizingID == widget.id {
+            // Saat resize, pojok kiri-atas tetap di tempat.
+            let base = Self.cardSize(for: widget.kind)
+            let old = CGFloat(widget.scale)
+            point.x += (size.width - base.width * old) / 2
+            point.y += (size.height - base.height * old) / 2
+        }
         if draggingID == widget.id {
             point.x += dragOffset.width
             point.y += dragOffset.height
@@ -293,5 +347,18 @@ struct WidgetFramesKey: PreferenceKey {
 
     static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
+}
+
+/// Pegangan resize di pojok kanan-bawah (mode atur).
+private struct ResizeHandle: View {
+    var body: some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.black.opacity(0.75))
+            .frame(width: 22, height: 22)
+            .background(Color.white, in: Circle())
+            .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+            .contentShape(Circle().inset(by: -6))
     }
 }

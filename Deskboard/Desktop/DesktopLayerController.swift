@@ -24,7 +24,7 @@ final class DesktopLayerController {
     private var screenObserver: NSObjectProtocol?
 
     /// Area kartu widget (koordinat jendela, origin kiri-atas).
-    private var hitRects: [CGRect] = []
+    private(set) var hitRects: [CGRect] = []
     /// Memantau posisi kursor supaya klik di luar widget tembus ke desktop.
     private var mouseTimer: Timer?
 

@@ -33,8 +33,126 @@ enum SnapshotRenderer {
         .environment(\.colorScheme, .dark)
 
         emit("desktop", render(scene, size: CGSize(width: 1200, height: 800)))
+        interactionTest(container: container)
         fflush(stdout)
         exit(0)
+    }
+
+    /// Jalankan lapisan desktop asli (DesktopOverlayView) di jendela 1200×800, kirim klik
+    /// sintetis ke tombol widget, lalu laporkan apakah state berubah.
+    private static func interactionTest(container: ModelContainer) {
+        AppState.shared.isEditingDesktop = false
+        let overlay = DesktopOverlayView()
+            .environmentObject(AppState.shared)
+            .environmentObject(PomodoroEngine.shared)
+            .environmentObject(GoogleCalendarService.shared)
+            .environmentObject(WallpaperService.shared)
+            .modelContainer(container)
+            .environment(\.colorScheme, .dark)
+
+        let size = CGSize(width: 1200, height: 800)
+        let hosting = FirstMouseHostingView(rootView: overlay)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+
+        let context = container.mainContext
+        let widgets = (try? context.fetch(FetchDescriptor<DesktopWidget>())) ?? []
+        print("TEST widgets: \(widgets.map { "\($0.kind.rawValue)@(\(Int($0.centerX * 1200)),\(Int($0.centerY * 800)))" })")
+        print("TEST hitRects: \(DesktopLayerController.shared.hitRects.map { "(\(Int($0.minX)),\(Int($0.minY)),\(Int($0.width))x\(Int($0.height)))" })")
+
+        // Pomodoro: tombol play di (861+171, 30+212.5).
+        let pomodoro = PomodoroEngine.shared
+        if pomodoro.isRunning { pomodoro.pause() }
+        let before = pomodoro.isRunning
+        click(window, at: CGPoint(x: 1032, y: 242.5))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        print("TEST pomodoro-play: isRunning \(before) -> \(pomodoro.isRunning) => \(before != pomodoro.isRunning ? "PASS" : "FAIL")")
+        if pomodoro.isRunning { pomodoro.pause() }
+        pomodoro.reset()
+
+        // Pomodoro: chip durasi "30" — tidak dicek posisinya, cukup pastikan klik chip tidak crash.
+
+        // Taskboard: checkbox baris pertama ("Desain widget baru", prioritas tinggi) di (880+50.5, 320+74.5).
+        let todos = (try? context.fetch(FetchDescriptor<TodoItem>())) ?? []
+        let target = todos.first { $0.title == "Desain widget baru" }
+        let doneBefore = target?.isDone ?? false
+        click(window, at: CGPoint(x: 930.5, y: 394.5))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let doneAfter = target?.isDone ?? false
+        print("TEST taskboard-checkbox: isDone \(doneBefore) -> \(doneAfter) => \(doneBefore != doneAfter ? "PASS" : "FAIL")")
+
+        // Resize: masuk mode atur, seret pegangan ↘ pomodoro (pojok 861+323, 30+333) sejauh +60,+60.
+        AppState.shared.isEditingDesktop = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        let pomodoroWidget = ((try? context.fetch(FetchDescriptor<DesktopWidget>())) ?? []).first { $0.kind == .pomodoro }
+        let scaleBefore = pomodoroWidget?.scale ?? 0
+        drag(window, from: CGPoint(x: 1184 - 5, y: 363 - 5), by: CGSize(width: 60, height: 60))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let scaleAfter = pomodoroWidget?.scale ?? 0
+        print("TEST resize: scale \(scaleBefore) -> \(scaleAfter) => \(scaleAfter > scaleBefore ? "PASS" : "FAIL")")
+        emit("overlay-edit", snapshot(hosting))
+        AppState.shared.isEditingDesktop = false
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+
+        emit("overlay", snapshot(hosting))
+        window.orderOut(nil)
+    }
+
+    private static func click(_ window: NSWindow, at point: CGPoint) {
+        // Koordinat jendela AppKit: origin kiri-bawah.
+        let location = NSPoint(x: point.x, y: window.frame.height - point.y)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(
+                with: type,
+                location: location,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            ) {
+                window.sendEvent(event)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
+
+    private static func drag(_ window: NSWindow, from start: CGPoint, by delta: CGSize) {
+        func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type,
+                location: NSPoint(x: point.x, y: window.frame.height - point.y),
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )
+        }
+        if let down = event(.leftMouseDown, start) { window.sendEvent(down) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        for step in 1...10 {
+            let t = CGFloat(step) / 10
+            let p = CGPoint(x: start.x + delta.width * t, y: start.y + delta.height * t)
+            if let moved = event(.leftMouseDragged, p) { window.sendEvent(moved) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        let end = CGPoint(x: start.x + delta.width, y: start.y + delta.height)
+        if let up = event(.leftMouseUp, end) { window.sendEvent(up) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+
+    private static func snapshot(_ view: NSView) -> Data? {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep.representation(using: .png, properties: [:])
     }
 
     private static func seed(_ context: ModelContext) {
