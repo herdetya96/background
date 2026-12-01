@@ -122,7 +122,7 @@ struct DesktopOverlayView: View {
 
     @ViewBuilder
     private func contextMenu(for widget: DesktopWidget, editing: Bool) -> some View {
-        Button("Buka \(widget.kind.module.title)") { openDeskboard(widget.kind.module) }
+        Button(Self.openTitle(for: widget.kind)) { openDeskboard(widget.kind.module) }
         Button(editing ? "Selesai mengatur" : "Atur tata letak") { appState.isEditingDesktop.toggle() }
         Divider()
         if widget.kind == .pomodoro {
@@ -196,6 +196,19 @@ struct DesktopOverlayView: View {
     }
 
     // MARK: Layout
+
+    /// Label menu untuk membuka halaman lengkap fitur di jendela utama.
+    private static func openTitle(for kind: DesktopWidgetKind) -> String {
+        switch kind {
+        case .pomodoro, .focus: return "Statistik & pengaturan Pomodoro…"
+        case .todo: return "Semua tugas…"
+        case .photo: return "Buka Galeri…"
+        case .agenda: return "Buka Kalender…"
+        case .diary: return "Buka Diary…"
+        case .sticky: return "Semua sticky notes…"
+        case .clock: return "Pengaturan desktop…"
+        }
+    }
 
     /// Seret pegangan ↘ untuk mengubah skala widget (proporsi desain tetap terjaga).
     private func resizeGesture(for widget: DesktopWidget, base: CGSize, canvas: CGSize) -> some Gesture {
