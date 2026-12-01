@@ -64,6 +64,9 @@ struct DesktopOverlayView: View {
             .allowsHitTesting(!editing)
             .scaleEffect(scale)
             .frame(width: size.width, height: size.height)
+            // Area klik kartu. Dipasang SEBELUM overlay supaya pegangan resize & tombol hapus
+            // (yang menonjol di luar sudut) tetap bisa diklik.
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             // Laporkan posisi kartu ke controller: hanya area ini yang menangkap klik,
             // sisanya diteruskan ke desktop (ikon & file tetap bisa diklik/digeser).
             .background {
@@ -105,7 +108,6 @@ struct DesktopOverlayView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             // PENTING: `.none` mematikan SEMUA gesture di dalam widget (termasuk tombol).
             // `.subviews` hanya mematikan gesture seret ini, tombol/teks di dalam tetap aktif.
             .gesture(dragGesture(for: widget, size: size, canvas: canvas), including: editing ? GestureMask.all : GestureMask.subviews)
