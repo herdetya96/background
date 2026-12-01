@@ -49,6 +49,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         Task { @MainActor in
+            if E2E.enabled {
+                // Tes CI: tutup jendela utama supaya widget desktop terlihat & bisa diklik.
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                NSApp.windows
+                    .filter { $0.isVisible && !($0 is DesktopWindow) && $0.styleMask.contains(.titled) }
+                    .forEach { $0.close() }
+                E2E.log("main windows closed")
+            }
             DesktopLayerController.shared.start()
             await GoogleCalendarService.shared.restore()
         }

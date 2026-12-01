@@ -10,6 +10,12 @@ final class DesktopWindow: NSPanel {
     override var canBecomeMain: Bool { false }
 
     override func sendEvent(_ event: NSEvent) {
+        // Klik kiri di jendela non-key dianggap "first mouse" dan view internal SwiftUI
+        // (mis. penangan context menu) menolaknya → tombol tidak bereaksi. Jadikan panel
+        // key lebih dulu (tanpa mengaktifkan app karena non-activating) supaya klik diteruskan.
+        if event.type == .leftMouseDown, !isKeyWindow {
+            makeKey()
+        }
         if E2E.enabled, [.leftMouseDown, .leftMouseUp, .keyDown].contains(event.type) {
             E2E.log("window received \(event.type == .keyDown ? "keyDown" : event.type == .leftMouseDown ? "mouseDown" : "mouseUp") at \(event.locationInWindow) key=\(isKeyWindow)")
         }
@@ -48,7 +54,8 @@ final class DesktopLayerController {
         )
         window.hidesOnDeactivate = false
         window.isFloatingPanel = false
-        window.becomesKeyOnlyIfNeeded = true
+        window.becomesKeyOnlyIfNeeded = false
+        window.acceptsMouseMovedEvents = true
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
@@ -115,6 +122,7 @@ final class DesktopLayerController {
     func updateHitRects(_ rects: [CGRect], labeled: [(String, CGRect)] = []) {
         hitRects = rects
         updatePassthrough()
+        E2E.log("hitRects count=\(rects.count) labeled=\(labeled.count)")
         if E2E.enabled, let window, let screen = NSScreen.screens.first {
             // Koordinat global CG (origin kiri-atas layar utama) untuk skrip CGEvent.
             let top = screen.frame.maxY - window.frame.maxY
