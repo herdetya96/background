@@ -487,7 +487,8 @@ private struct TaskboardRow: View {
                 Divider()
                 Button("Hapus tugas", role: .destructive, action: onDelete)
             } label: {
-                KebabIcon()
+                // Label Menu macOS hanya menggambar Image/Text, jadi ikon vektor dirender ke gambar dulu.
+                Image(nsImage: KebabIcon.image)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -517,6 +518,15 @@ private struct KebabIcon: View {
         .frame(width: 12, height: 12)
         .contentShape(Rectangle())
     }
+
+    /// Versi gambar (2×) untuk dipakai sebagai label Menu.
+    @MainActor static let image: NSImage = {
+        let renderer = ImageRenderer(content: KebabIcon())
+        renderer.scale = 2
+        let image = renderer.nsImage ?? NSImage(size: NSSize(width: 12, height: 12))
+        image.size = NSSize(width: 12, height: 12)
+        return image
+    }()
 }
 
 // MARK: - Photodump
