@@ -8,6 +8,13 @@ import SwiftUI
 final class DesktopWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if E2E.enabled, [.leftMouseDown, .leftMouseUp, .keyDown].contains(event.type) {
+            E2E.log("window received \(event.type == .keyDown ? "keyDown" : event.type == .leftMouseDown ? "mouseDown" : "mouseUp") at \(event.locationInWindow) key=\(isKeyWindow)")
+        }
+        super.sendEvent(event)
+    }
 }
 
 /// Hosting view yang menerima klik pertama walau app tidak aktif,
@@ -96,6 +103,7 @@ final class DesktopLayerController {
             }
         }
 
+        E2E.log("refresh frame=\(window.frame) level=\(window.level.rawValue) ignores=\(window.ignoresMouseEvents) mode=\(state.layerMode.rawValue) editing=\(state.isEditingDesktop)")
         if state.showDesktopWidgets || state.isEditingDesktop {
             window.orderFrontRegardless()
         } else {
@@ -104,9 +112,16 @@ final class DesktopLayerController {
         }
     }
 
-    func updateHitRects(_ rects: [CGRect]) {
+    func updateHitRects(_ rects: [CGRect], labeled: [(String, CGRect)] = []) {
         hitRects = rects
         updatePassthrough()
+        if E2E.enabled, let window, let screen = NSScreen.screens.first {
+            // Koordinat global CG (origin kiri-atas layar utama) untuk skrip CGEvent.
+            let top = screen.frame.maxY - window.frame.maxY
+            for (name, rect) in labeled {
+                E2E.log("rect \(name) \(Int(window.frame.minX + rect.minX)) \(Int(top + rect.minY)) \(Int(rect.width)) \(Int(rect.height))")
+            }
+        }
     }
 
     // MARK: Klik tembus
@@ -135,6 +150,7 @@ final class DesktopLayerController {
         let overWidget = hitRects.contains { $0.insetBy(dx: -10, dy: -10).contains(point) }
         if window.ignoresMouseEvents == overWidget {
             window.ignoresMouseEvents = !overWidget
+            E2E.log("passthrough ignoresMouseEvents=\(!overWidget) mouse=\(mouse) local=\(point)")
         }
     }
 

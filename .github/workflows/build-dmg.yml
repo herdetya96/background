@@ -80,6 +80,36 @@ jobs:
           # Cetak ke log (dipakai untuk memeriksa hasil render dari luar runner).
           cat snapshot.txt
 
+      - name: E2E klik sungguhan (CGEvent)
+        continue-on-error: true
+        run: |
+          APP=build/Build/Products/Release/Deskboard.app/Contents/MacOS/Deskboard
+          swift scripts/e2e-input.swift trusted || true
+          "$APP" --e2e > e2e.txt 2>&1 &
+          PID=$!
+          sleep 10
+          echo "--- log awal"; grep "^E2E" e2e.txt | head -40
+          P=$(grep "^E2E rect pomodoro" e2e.txt | tail -1)
+          T=$(grep "^E2E rect todo" e2e.txt | tail -1)
+          echo "pomodoro: $P"; echo "todo: $T"
+          if [ -n "$P" ]; then
+            X=$(echo "$P" | awk '{print $4 + 171}'); Y=$(echo "$P" | awk '{print $5 + 212}')
+            echo "klik play di $X,$Y"; swift scripts/e2e-input.swift click $X $Y; sleep 2
+          fi
+          if [ -n "$T" ]; then
+            X=$(echo "$T" | awk '{print $4 + 110}'); Y=$(echo "$T" | awk '{print $5 + 403}')
+            echo "klik input tugas di $X,$Y"; swift scripts/e2e-input.swift click $X $Y; sleep 1
+            swift scripts/e2e-input.swift type "Halo dari CI"; swift scripts/e2e-input.swift return; sleep 2
+          fi
+          screencapture -x -C shot.png || true
+          echo "--- log akhir"; grep "^E2E" e2e.txt | tail -40
+          kill $PID 2>/dev/null || true
+          if [ -f shot.png ]; then
+            sips -Z 1400 shot.png --out shot-small.png >/dev/null
+            cp shot-small.png dist/e2e-screen.png
+            echo "SNAPSHOT-BEGIN e2e"; base64 -i shot-small.png | fold -w 2000; echo "SNAPSHOT-END e2e"
+          fi
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

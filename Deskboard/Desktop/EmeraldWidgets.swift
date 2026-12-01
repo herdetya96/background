@@ -417,6 +417,7 @@ struct TaskboardWidget: View {
         let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         withAnimation { modelContext.insert(TodoItem(title: title, dueDate: Calendar.current.startOfDay(for: Date()))) }
+        E2E.log("todo added \(title)")
         newTitle = ""
     }
 }

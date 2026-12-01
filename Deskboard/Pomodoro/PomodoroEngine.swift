@@ -105,6 +105,7 @@ final class PomodoroEngine: ObservableObject {
     }
 
     private func commit() {
+        E2E.log("pomodoro isRunning=\(state.isRunning)")
         persist()
         PomodoroNotifier.sync(with: state)
         WidgetCenter.shared.reloadAllTimelines()

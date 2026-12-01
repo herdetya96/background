@@ -41,7 +41,8 @@ struct DesktopOverlayView: View {
             .coordinateSpace(name: Self.canvasSpace)
             .onPreferenceChange(WidgetFramesKey.self) { frames in
                 let rects = Array(frames.values)
-                Task { @MainActor in DesktopLayerController.shared.updateHitRects(rects) }
+                let labeled = widgets.compactMap { widget in frames[widget.id].map { (widget.kind.rawValue, $0) } }
+                Task { @MainActor in DesktopLayerController.shared.updateHitRects(rects, labeled: labeled) }
             }
         }
         .onAppear(perform: seedIfNeeded)
