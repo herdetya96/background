@@ -1,9 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Jendela transparan tanpa bingkai yang "menempel" di desktop (di atas wallpaper),
+/// Panel transparan tanpa bingkai yang "menempel" di desktop (di atas wallpaper),
 /// ikut di semua Space, dan tidak muncul di Mission Control / ⌘-Tab.
-final class DesktopWindow: NSWindow {
+/// Non-activating: bisa menerima ketikan (tambah tugas, sticky note) tanpa
+/// mengaktifkan app atau memunculkan jendela utama.
+final class DesktopWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -33,10 +35,13 @@ final class DesktopLayerController {
 
         let window = DesktopWindow(
             contentRect: targetFrame(),
-            styleMask: [.borderless],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        window.hidesOnDeactivate = false
+        window.isFloatingPanel = false
+        window.becomesKeyOnlyIfNeeded = true
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false

@@ -224,6 +224,10 @@ final class DesktopWidget {
     var centerX: Double = 0.5
     var centerY: Double = 0.5
     var order: Int = 0
+    /// Tampilan yang bisa diatur pengguna (klik kanan → Tampilan).
+    var styleRaw: String = "darkGlass"
+    var accentHex: String = ""
+    var scale: Double = 1.0
 
     init(kind: DesktopWidgetKind, centerX: Double, centerY: Double, order: Int) {
         self.id = UUID()

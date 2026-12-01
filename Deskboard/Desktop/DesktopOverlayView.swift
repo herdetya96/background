@@ -45,11 +45,18 @@ struct DesktopOverlayView: View {
 
     @ViewBuilder
     private func card(for widget: DesktopWidget, canvas: CGSize) -> some View {
-        let size = Self.cardSize(for: widget.kind)
+        let base = Self.cardSize(for: widget.kind)
+        let scale = CGFloat(widget.scale)
+        let size = CGSize(width: base.width * scale, height: base.height * scale)
         let isDragging = draggingID == widget.id
         let editing = appState.isEditingDesktop
 
         DesktopWidgetCard(kind: widget.kind)
+            .environment(\.widgetAppearance, widget.appearance)
+            .frame(width: base.width, height: base.height)
+            // Saat mode atur, isi widget dikunci supaya seluruh kartu bisa diseret.
+            .allowsHitTesting(!editing)
+            .scaleEffect(scale)
             .frame(width: size.width, height: size.height)
             // Laporkan posisi kartu ke controller: hanya area ini yang menangkap klik,
             // sisanya diteruskan ke desktop (ikon & file tetap bisa diklik/digeser).
@@ -84,21 +91,40 @@ struct DesktopOverlayView: View {
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .onTapGesture(count: 2) {
-                if !editing { openMain(widget.kind.module) }
-            }
             .gesture(dragGesture(for: widget, size: size, canvas: canvas), including: editing ? GestureMask.all : GestureMask.none)
-            .contextMenu {
-                Button("Buka \(widget.kind.module.title)") { openMain(widget.kind.module) }
-                Button(editing ? "Selesai mengatur" : "Atur tata letak") { appState.isEditingDesktop.toggle() }
-                Divider()
-                Button("Hapus widget", role: .destructive) { modelContext.delete(widget) }
-            }
+            .contextMenu { contextMenu(for: widget, editing: editing) }
             .scaleEffect(isDragging ? 1.04 : 1)
             .shadow(color: .black.opacity(isDragging ? 0.35 : 0), radius: 24, y: 12)
             .position(position(for: widget, size: size, canvas: canvas))
             .zIndex(isDragging ? 50 : Double(widget.order) / 100)
             .animation(.spring(duration: 0.3), value: editing)
+    }
+
+    @ViewBuilder
+    private func contextMenu(for widget: DesktopWidget, editing: Bool) -> some View {
+        Button("Buka \(widget.kind.module.title)") { openDeskboard(widget.kind.module) }
+        Button(editing ? "Selesai mengatur" : "Atur tata letak") { appState.isEditingDesktop.toggle() }
+        Divider()
+        Menu("Tampilan") {
+            Picker("Gaya", selection: Binding(get: { widget.style }, set: { widget.style = $0 })) {
+                ForEach(WidgetStyle.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Ukuran", selection: Binding(
+                get: { WidgetSize(rawValue: widget.scale) ?? .normal },
+                set: { widget.scale = $0.rawValue }
+            )) {
+                ForEach(WidgetSize.allCases) { Text($0.title).tag($0) }
+            }
+            Menu("Warna aksen") {
+                Button("Bawaan") { widget.accentHex = "" }
+                Divider()
+                ForEach(WidgetAccent.options, id: \.hex) { option in
+                    Button(option.name) { widget.accentHex = option.hex }
+                }
+            }
+        }
+        Divider()
+        Button("Hapus widget", role: .destructive) { modelContext.delete(widget) }
     }
 
     private var editBar: some View {
@@ -136,10 +162,14 @@ struct DesktopOverlayView: View {
 
     // MARK: Layout
 
+    /// Ukuran dasar tiap jenis widget (sebelum dikali skala pilihan pengguna).
     static func cardSize(for kind: DesktopWidgetKind) -> CGSize {
-        kind.isWide
-            ? CGSize(width: smallSide * 2 + spacing, height: smallSide)
-            : CGSize(width: smallSide, height: smallSide)
+        let wide = smallSide * 2 + spacing
+        switch kind {
+        case .todo: return CGSize(width: wide, height: wide)          // besar: daftar + input
+        case .clock, .agenda, .diary: return CGSize(width: wide, height: smallSide)
+        case .pomodoro, .focus, .sticky, .photo: return CGSize(width: smallSide, height: smallSide)
+        }
     }
 
     private func position(for widget: DesktopWidget, size: CGSize, canvas: CGSize) -> CGPoint {
@@ -195,15 +225,18 @@ struct DesktopOverlayView: View {
         let wideW = s * 2 + gap
         let rightEdge = canvas.width - margin
         let wideX = rightEdge - wideW / 2
-        let leftSmallX = rightEdge - wideW + s / 2
-        let rightSmallX = rightEdge - s / 2
         var y = margin + s / 2
+        // Kolom kanan: jam, agenda, tugas (besar).
         var items: [(DesktopWidgetKind, CGFloat, CGFloat)] = []
         items.append((.clock, wideX, y)); y += s + gap
         items.append((.agenda, wideX, y)); y += s + gap
-        items.append((.pomodoro, leftSmallX, y))
-        items.append((.focus, rightSmallX, y)); y += s + gap
-        items.append((.todo, wideX, y))
+        items.append((.todo, wideX, y + s / 2 + gap / 2))
+        // Kolom kedua: pomodoro + fokus, lalu sticky note + diary.
+        let colX = rightEdge - wideW - gap - wideW
+        var y2 = margin + s / 2
+        items.append((.pomodoro, colX + s / 2, y2))
+        items.append((.focus, colX + s + gap + s / 2, y2)); y2 += s + gap
+        items.append((.sticky, colX + s / 2, y2))
         let w = max(canvas.width, 1), h = max(canvas.height, 1)
         return items.map { ($0.0, Double($0.1 / w), Double($0.2 / h)) }
     }
@@ -237,13 +270,6 @@ struct DesktopOverlayView: View {
         }
     }
 
-    /// Jendela ini bukan bagian dari Scene SwiftUI, jadi buka jendela utama lewat deep link
-    /// (onOpenURL di WindowGroup akan membuat jendela baru bila belum ada).
-    private func openMain(_ module: AppModule) {
-        appState.open(module)
-        NSApp.activate(ignoringOtherApps: true)
-        NSWorkspace.shared.open(DeepLink.url(module.rawValue))
-    }
 }
 
 /// Kumpulan frame kartu widget (koordinat kanvas, origin kiri-atas).
