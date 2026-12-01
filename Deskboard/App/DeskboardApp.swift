@@ -50,7 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task { @MainActor in
             if E2E.enabled {
-                // Tes CI: tutup jendela utama supaya widget desktop terlihat & bisa diklik.
+                // Tes CI: mulai dari tata letak bawaan (langkah snapshot sebelumnya menandai sudah dibuat).
+                AppGroup.defaults.removeObject(forKey: "desktop.layoutVersion")
+                // Tutup jendela utama supaya widget desktop terlihat & bisa diklik.
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 NSApp.windows
                     .filter { $0.isVisible && !($0 is DesktopWindow) && $0.styleMask.contains(.titled) }
