@@ -102,3 +102,21 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.dmg
+
+      # Release "deskboard-latest" selalu berisi DMG dari build terbaru di branch,
+      # jadi ada satu link unduhan tetap: Releases → "Deskboard (build terbaru)".
+      - name: Perbarui release build terbaru
+        if: startsWith(github.ref, 'refs/heads/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deskboard-latest
+          target_commitish: ${{ github.sha }}
+          name: Deskboard (build terbaru)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          body: |
+            DMG otomatis dari commit ${{ github.sha }} (branch ${{ github.ref_name }}).
+            Unduh file .dmg di bawah, buka, lalu seret Deskboard ke Applications.
+            Pertama kali dibuka: Pengaturan Sistem → Privasi & Keamanan → "Tetap Buka".
+          files: dist/*.dmg
