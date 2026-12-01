@@ -66,11 +66,27 @@ jobs:
           hdiutil create -volname "Deskboard" -srcfolder dist/stage -ov -format UDZO "dist/Deskboard-$VERSION.dmg"
           ls -lh dist
 
+      - name: Render snapshot desain
+        continue-on-error: true
+        run: |
+          APP=build/Build/Products/Release/Deskboard.app/Contents/MacOS/Deskboard
+          "$APP" --render-snapshots > snapshot.txt 2> snapshot-err.txt &
+          PID=$!
+          for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          grep -E "SNAPSHOT-(BEGIN|END|ERROR)" snapshot.txt || { echo "Tidak ada snapshot"; tail -20 snapshot-err.txt; }
+          awk '/SNAPSHOT-BEGIN desktop/{f=1;next}/SNAPSHOT-END desktop/{f=0}f' snapshot.txt | base64 --decode > dist/snapshot-desktop.png || true
+          ls -l dist
+          # Cetak ke log (dipakai untuk memeriksa hasil render dari luar runner).
+          cat snapshot.txt
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Deskboard-dmg
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.png
           if-no-files-found: error
 
       - name: Upload build log

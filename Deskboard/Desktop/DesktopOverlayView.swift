@@ -105,9 +105,22 @@ struct DesktopOverlayView: View {
         Button("Buka \(widget.kind.module.title)") { openDeskboard(widget.kind.module) }
         Button(editing ? "Selesai mengatur" : "Atur tata letak") { appState.isEditingDesktop.toggle() }
         Divider()
+        if widget.kind == .pomodoro {
+            let engine = PomodoroEngine.shared
+            Section("Pomodoro") {
+                ForEach(PomodoroPhase.allCases) { phase in
+                    Button("\(phase.emoji) \(phase.title)") { engine.select(phase) }
+                }
+                Button("Ulang timer") { engine.reset() }
+                Button("Lewati fase") { engine.skip() }
+            }
+            Divider()
+        }
         Menu("Tampilan") {
-            Picker("Gaya", selection: Binding(get: { widget.style }, set: { widget.style = $0 })) {
-                ForEach(WidgetStyle.allCases) { Text($0.title).tag($0) }
+            if !widget.kind.hasCustomDesign {
+                Picker("Gaya", selection: Binding(get: { widget.style }, set: { widget.style = $0 })) {
+                    ForEach(WidgetStyle.allCases) { Text($0.title).tag($0) }
+                }
             }
             Picker("Ukuran", selection: Binding(
                 get: { WidgetSize(rawValue: widget.scale) ?? .normal },
@@ -115,11 +128,13 @@ struct DesktopOverlayView: View {
             )) {
                 ForEach(WidgetSize.allCases) { Text($0.title).tag($0) }
             }
-            Menu("Warna aksen") {
-                Button("Bawaan") { widget.accentHex = "" }
-                Divider()
-                ForEach(WidgetAccent.options, id: \.hex) { option in
-                    Button(option.name) { widget.accentHex = option.hex }
+            if !widget.kind.hasCustomDesign {
+                Menu("Warna aksen") {
+                    Button("Bawaan") { widget.accentHex = "" }
+                    Divider()
+                    ForEach(WidgetAccent.options, id: \.hex) { option in
+                        Button(option.name) { widget.accentHex = option.hex }
+                    }
                 }
             }
         }
@@ -166,9 +181,12 @@ struct DesktopOverlayView: View {
     static func cardSize(for kind: DesktopWidgetKind) -> CGSize {
         let wide = smallSide * 2 + spacing
         switch kind {
-        case .todo: return CGSize(width: wide, height: wide)          // besar: daftar + input
+        // Desain Figma (termasuk ruang bayangan & stiker).
+        case .pomodoro: return EmeraldDesign.pomodoroSize
+        case .todo: return EmeraldDesign.taskboardSize
+        case .photo: return EmeraldDesign.photodumpSize
         case .clock, .agenda, .diary: return CGSize(width: wide, height: smallSide)
-        case .pomodoro, .focus, .sticky, .photo: return CGSize(width: smallSide, height: smallSide)
+        case .focus, .sticky: return CGSize(width: smallSide, height: smallSide)
         }
     }
 
@@ -218,34 +236,31 @@ struct DesktopOverlayView: View {
             }
     }
 
-    /// Tata letak awal: kolom widget di sisi kanan layar (posisi dalam piksel dari kanan-atas,
-    /// dikonversi ke nilai relatif saat pertama kali dibuat).
+    /// Tata letak awal mengikuti desain Figma (frame 1200×800): pomodoro kanan-atas,
+    /// taskboard di bawahnya, photodump kiri-bawah. Posisi = titik tengah relatif.
     private func defaultLayout(canvas: CGSize) -> [(DesktopWidgetKind, Double, Double)] {
-        let s = Self.smallSide, gap = Self.spacing, margin: CGFloat = 32
-        let wideW = s * 2 + gap
-        let rightEdge = canvas.width - margin
-        let wideX = rightEdge - wideW / 2
-        var y = margin + s / 2
-        // Kolom kanan: jam, agenda, tugas (besar).
-        var items: [(DesktopWidgetKind, CGFloat, CGFloat)] = []
-        items.append((.clock, wideX, y)); y += s + gap
-        items.append((.agenda, wideX, y)); y += s + gap
-        items.append((.todo, wideX, y + s / 2 + gap / 2))
-        // Kolom kedua: pomodoro + fokus, lalu sticky note + diary.
-        let colX = rightEdge - wideW - gap - wideW
-        var y2 = margin + s / 2
-        items.append((.pomodoro, colX + s / 2, y2))
-        items.append((.focus, colX + s + gap + s / 2, y2)); y2 += s + gap
-        items.append((.sticky, colX + s / 2, y2))
-        let w = max(canvas.width, 1), h = max(canvas.height, 1)
-        return items.map { ($0.0, Double($0.1 / w), Double($0.2 / h)) }
+        func center(_ x: CGFloat, _ y: CGFloat, _ size: CGSize) -> (Double, Double) {
+            (Double((x + size.width / 2) / 1200), Double((y + size.height / 2) / 800))
+        }
+        let pomodoro = center(861, 30, EmeraldDesign.pomodoroSize)
+        let taskboard = center(880, 320, EmeraldDesign.taskboardSize)
+        let photodump = center(15, 460, EmeraldDesign.photodumpSize)
+        return [
+            (.pomodoro, pomodoro.0, pomodoro.1),
+            (.todo, taskboard.0, taskboard.1),
+            (.photo, photodump.0, photodump.1)
+        ]
     }
 
+    /// Versi tata letak bawaan. Naikkan untuk menerapkan tata letak baru sekali ke pengguna lama.
+    private static let layoutVersion = 2
+
     private func seedIfNeeded() {
-        let flag = "desktop.seeded"
-        guard !AppGroup.defaults.bool(forKey: flag) else { return }
-        AppGroup.defaults.set(true, forKey: flag)
-        guard widgets.isEmpty else { return }
+        let key = "desktop.layoutVersion"
+        guard AppGroup.defaults.integer(forKey: key) < Self.layoutVersion else { return }
+        AppGroup.defaults.set(Self.layoutVersion, forKey: key)
+        // Tata letak desain Figma menggantikan tata letak lama.
+        widgets.forEach { modelContext.delete($0) }
         insertDefaults()
     }
 

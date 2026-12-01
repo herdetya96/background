@@ -84,6 +84,24 @@ struct DesktopSettingsView: View {
                     Label("Pakai foto…", systemImage: "photo")
                 }
             }
+            // Wallpaper dari desain Figma.
+            HStack(spacing: 16) {
+                EmeraldGridWallpaper()
+                    .frame(width: 240, height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Emerald Grid").font(.headline)
+                    Text("Wallpaper hijau bergaris grid dari desain Figma-mu — pasangan untuk widget pomodoro, taskboard, dan photodump.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Button("Pasang Emerald Grid") {
+                        wallpaper.applyComposition(EmeraldGridWallpaper())
+                        status = wallpaper.lastError ?? "Wallpaper Emerald Grid dipasang ✅"
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            Divider()
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(WallpaperPreset.allCases) { preset in
                     Button {

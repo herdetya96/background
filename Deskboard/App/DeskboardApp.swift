@@ -44,6 +44,10 @@ struct DeskboardApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if SnapshotRenderer.isRequested {
+            MainActor.assumeIsolated { SnapshotRenderer.run() }
+            return
+        }
         Task { @MainActor in
             DesktopLayerController.shared.start()
             await GoogleCalendarService.shared.restore()
