@@ -169,14 +169,20 @@ enum SnapshotRenderer {
         if let photo = samplePhoto() {
             context.insert(GalleryPhoto(imageData: photo, thumbnailData: photo))
         }
+        // Foto portrait (favorit → tampil pertama) untuk memeriksa ukuran foto yang fleksibel.
+        if let portrait = samplePhoto(size: CGSize(width: 240, height: 320)) {
+            let favorite = GalleryPhoto(imageData: portrait, thumbnailData: portrait)
+            favorite.isFavorite = true
+            context.insert(favorite)
+        }
         try? context.save()
     }
 
     /// Foto contoh (gradien biru) supaya bingkai photodump terisi.
-    private static func samplePhoto() -> Data? {
+    private static func samplePhoto(size: CGSize = CGSize(width: 408, height: 258)) -> Data? {
         let view = LinearGradient(colors: [Color(hex: "5B7FD6"), Color(hex: "3A57B8")], startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay(Image(systemName: "person.fill").font(.system(size: 90)).foregroundStyle(Color(hex: "C9F59A")).offset(y: 20))
-            .frame(width: 408, height: 258)
+            .frame(width: size.width, height: size.height)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
         guard let image = renderer.cgImage else { return nil }

@@ -711,25 +711,14 @@ struct PhotodumpWidget: View {
                 )
                 .place(33, 32, 242, 187)
 
-            // Foto — Rectangle 48 (212×143, sudut 8, alas #D9D9D9).
-            ZStack {
-                fig(0.851, 0.851, 0.851)
-                if let photo, let image = NSImage(data: photo.thumbnailData ?? photo.imageData) {
-                    Image(nsImage: image).resizable().scaledToFill()
-                } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: "photo.badge.plus").font(.system(size: 22))
-                        Text("Seret foto ke sini").font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundStyle(fig(0.35, 0.35, 0.35))
-                }
-            }
-            .frame(width: 212, height: 143)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .onTapGesture { openDeskboard(.gallery) }
-            .help("Buka Galeri")
-            .offset(x: 48, y: 54)
+            // Foto — Rectangle 48 (sudut 8, alas #D9D9D9). Ukurannya mengikuti rasio foto
+            // (utuh, tidak terpotong), maksimal sebesar area layar, di tengah layar.
+            photoView(photo)
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .onTapGesture { openDeskboard(.gallery) }
+                .help("Buka Galeri")
+                .position(x: 33 + 121, y: 32 + 93.5)
+                .animation(.snappy, value: photo?.id)
 
             // Pantulan cahaya — Vector 4 & 5.
             GlareBand(points: [(0, 186), (122.5, 0), (161, 0), (41, 186)])
@@ -791,6 +780,41 @@ struct PhotodumpWidget: View {
                 step(1, count: ordered.count)
             }
         }
+    }
+
+    /// Area maksimum foto di dalam layar (layar 242×187, sisa tepi ±15 pt).
+    static let maxPhotoSize = CGSize(width: 212, height: 157)
+
+    @ViewBuilder
+    private func photoView(_ photo: GalleryPhoto?) -> some View {
+        if let photo, let image = NSImage(data: photo.thumbnailData ?? photo.imageData), image.size.width > 0, image.size.height > 0 {
+            let size = Self.fittedSize(for: image.size)
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size.width, height: size.height)
+                .background(fig(0.851, 0.851, 0.851))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "photo.badge.plus").font(.system(size: 22))
+                Text("Seret foto ke sini").font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(fig(0.35, 0.35, 0.35))
+            .frame(width: 212, height: 143)
+            .background(fig(0.851, 0.851, 0.851))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+    }
+
+    /// Ukuran foto yang pas di area maksimum dengan rasio aslinya.
+    static func fittedSize(for imageSize: CGSize) -> CGSize {
+        let box = maxPhotoSize
+        let aspect = imageSize.width / imageSize.height
+        if aspect >= box.width / box.height {
+            return CGSize(width: box.width, height: (box.width / aspect).rounded())
+        }
+        return CGSize(width: (box.height * aspect).rounded(), height: box.height)
     }
 
     /// Segitiga membulat (path vektor ikon tombol, 7.615×9.033).
