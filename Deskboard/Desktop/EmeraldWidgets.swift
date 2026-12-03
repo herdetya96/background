@@ -963,7 +963,13 @@ struct CalendarDeviceWidget: View {
             // "Kaki" kecil di sisi bawah — Rectangle 45/47/46.
             ForEach([CGFloat(64), 95, 393], id: \.self) { x in
                 Capsule()
-                    .fill(fig(0.851, 0.851, 0.851).shadow(.inner(color: .black.opacity(0.15), radius: 1.5, y: 2)))
+                    .fill(
+                        LinearGradient(
+                            colors: [fig(0.851, 0.851, 0.851), fig(0.451, 0.451, 0.451)],
+                            startPoint: UnitPoint(x: 0.5, y: 2.221), endPoint: UnitPoint(x: 0.5, y: -0.612)
+                        )
+                        .shadow(.inner(color: .black.opacity(0.15), radius: 1.5, y: 2))
+                    )
                     .place(x, 260, 28, 9)
             }
 
@@ -1028,7 +1034,7 @@ struct CalendarDeviceWidget: View {
                         .offset(x: 10, y: 40)
                     // Jam & hari — rata kanan.
                     VStack(alignment: .trailing, spacing: -9) {
-                        Text(Fmt.time(context.date))
+                        Text(Fmt.date(context.date, "HH:mm", locale: Fmt.english))
                         Text(Fmt.date(context.date, "EEE", locale: Fmt.english).lowercased())
                     }
                     .font(.system(size: 24.53, weight: .semibold))
@@ -1106,7 +1112,7 @@ struct CalendarDeviceWidget: View {
 
     private func timeLabel(_ event: CalendarEvent) -> String {
         if event.isAllDay { return "all day" }
-        if Calendar.current.isDateInToday(event.start) { return Fmt.time(event.start) }
+        if Calendar.current.isDateInToday(event.start) { return Fmt.date(event.start, "HH:mm", locale: Fmt.english) }
         return Fmt.date(event.start, "EEE HH:mm", locale: Fmt.english).lowercased()
     }
 }
