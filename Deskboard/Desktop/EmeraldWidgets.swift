@@ -504,7 +504,7 @@ struct TaskboardWidget: View {
                 .fill(LinearGradient(colors: [fig(0.851, 0.851, 0.851), fig(0.897, 0.897, 0.897)], startPoint: .top, endPoint: .bottom))
                 .place(16, 18, 271, 412)
 
-            Text(Fmt.date(Date(), "d MMM yyyy", locale: Fmt.english))
+            Text(Fmt.fixed(Date(), "d MMM yyyy"))
                 .font(.system(size: 10))
                 .tracking(-0.4)
                 .foregroundStyle(fig(0.307, 0.307, 0.307))

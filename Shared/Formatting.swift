@@ -22,6 +22,22 @@ enum Fmt {
         return formatter.string(from: date)
     }
 
+    /// Format tetap (tanpa diatur ulang oleh locale), mis. "d MMM yyyy" → "1 Dec 2026".
+    static func fixed(_ date: Date, _ format: String, locale: Locale = Fmt.english) -> String {
+        lock.lock(); defer { lock.unlock() }
+        let key = "fixed|" + locale.identifier + "|" + format
+        let formatter: DateFormatter
+        if let cached = cache[key] {
+            formatter = cached
+        } else {
+            formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.dateFormat = format
+            cache[key] = formatter
+        }
+        return formatter.string(from: date)
+    }
+
     /// Bahasa Inggris — label widget desain Figma memakai "1 Dec 2026", "wed", "DEC".
     static let english = Locale(identifier: "en_US_POSIX")
 

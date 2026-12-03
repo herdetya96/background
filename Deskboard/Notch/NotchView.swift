@@ -141,7 +141,7 @@ struct NotchView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(orange)
                 } else {
-                    Text(Fmt.date(Date(), "EEE, d MMM", locale: Fmt.english))
+                    Text(Fmt.fixed(Date(), "EEE, d MMM"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.7))
                 }
@@ -229,7 +229,7 @@ struct NotchView: View {
                     .scaleEffect(0.6, anchor: .leading)
                     .frame(width: 80, height: 20, alignment: .leading)
                 Spacer()
-                Text(Fmt.date(Date(), "d MMM yyyy", locale: Fmt.english))
+                Text(Fmt.fixed(Date(), "d MMM yyyy"))
                     .font(.system(size: 10))
                     .tracking(-0.4)
                     .foregroundStyle(fig(0.307, 0.307, 0.307))
