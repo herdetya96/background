@@ -58,6 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     .filter { $0.isVisible && !($0 is DesktopWindow) && $0.styleMask.contains(.titled) }
                     .forEach { $0.close() }
                 E2E.log("main windows closed")
+                // Picu alarm ±30 detik setelah mulai untuk menguji alarm & notch.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    PomodoroEngine.shared.debugFinishNow()
+                }
             }
             DesktopLayerController.shared.start()
             NotchController.shared.start()

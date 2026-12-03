@@ -30,7 +30,7 @@ extension DesktopWidgetKind {
 }
 
 /// Warna dari komponen RGB 0...1 (format Figma).
-private func fig(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> Color {
+func fig(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> Color {
     Color(red: r, green: g, blue: b).opacity(a)
 }
 
@@ -139,28 +139,16 @@ struct PomodoroDialWidget: View {
 
             // Ikon reset — Frame (14×14) di samping tombol play.
             Button { pomodoro.reset() } label: {
-                ZStack(alignment: .topLeading) {
-                    FigmaPath(data: "M 0.329 3.4347 C 1.3253 1.4012 3.416 0 5.8333 0 C 9.2155 0 11.9583 2.7428 11.9583 6.125 C 11.9583 9.5072 9.2155 12.25 5.8333 12.25 C 3.1033 12.25 0.791 10.4638 0 7.9963", offset: CGPoint(x: 1.167, y: 0.875))
-                        .stroke(fig(0.612, 0.612, 0.612), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
-                    FigmaPath(data: "M 2.9167 2.9167 L 0 2.9167 L 0 0", offset: CGPoint(x: 1.458, y: 1.458))
-                        .stroke(fig(0.612, 0.612, 0.612), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
-                }
-                .frame(width: 14, height: 14)
-                .padding(6)
-                .contentShape(Rectangle())
+                ResetIcon().padding(6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Ulang timer")
             .offset(x: 212 - 6, y: 205 - 6)
 
             // Cincin tick — Ellipse 12 (stroke 5 pt, dash 1/6). Abu = waktu berjalan, oranye = sisa.
-            tickRing.place(53.5, 29.5, 237, 237)
+            PomodoroTickRing(elapsed: pomodoro.progress).place(53.5, 29.5, 237, 237)
 
-            Text(Fmt.duration(pomodoro.remaining))
-                .font(.system(size: 55.4, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .contentTransition(.numericText(countsDown: true))
+            PomodoroTimeText(size: 55.4)
                 .frame(width: 247, height: 67)
                 .offset(x: 48, y: 120)
 
@@ -168,15 +156,8 @@ struct PomodoroDialWidget: View {
                 .place(138, 193, 66, 39)
 
             // Toggle focus / rest — Frame 17.
-            HStack(spacing: 2) {
-                modeChip("focus", selected: pomodoro.phase == .focus) { selectPhase(.focus) }
-                modeChip("rest", selected: pomodoro.phase != .focus) {
-                    selectPhase(pomodoro.state.focusCountInCycle >= pomodoro.settings.longBreakEvery ? .longBreak : .shortBreak)
-                }
-            }
-            .padding(2)
-            .background(stripGradient, in: Capsule())
-            .offset(x: 129, y: 97)
+            PomodoroModeToggle(onSelect: revealSelected)
+                .offset(x: 129, y: 97)
 
             // Panah geser pilihan durasi — Vector 3 & 6.
             arrow(left: true) { shiftWindow(-1) }
@@ -221,22 +202,6 @@ struct PomodoroDialWidget: View {
         .help("\(minutes) menit")
     }
 
-    private func modeChip(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(-0.4)
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 18)
-                .background(fig(0.361, 0.361, 0.361), in: Capsule())
-                .overlay {
-                    if selected { Capsule().strokeBorder(selectedBorder, lineWidth: 1) }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
     private func arrow(left: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Triangle(cornerRadius: 1.1)
@@ -251,27 +216,6 @@ struct PomodoroDialWidget: View {
         .help(left ? "Durasi lebih pendek" : "Durasi lebih panjang")
     }
 
-    /// Titik-titik tick: 1 pt panjang, jarak 6 pt (dash [1, 6]), tebal 5 pt, mulai dari atas.
-    private var tickRing: some View {
-        let elapsed = pomodoro.progress
-        return Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let radius = min(size.width, size.height) / 2 - 2.5
-            let count = Int((2 * .pi * radius / 7).rounded())
-            for index in 0..<count {
-                let fraction = Double(index) / Double(count)
-                let angle = -Double.pi / 2 + fraction * 2 * .pi
-                let dx = cos(angle), dy = sin(angle)
-                var tick = Path()
-                tick.move(to: CGPoint(x: center.x + dx * (radius - 2.5), y: center.y + dy * (radius - 2.5)))
-                tick.addLine(to: CGPoint(x: center.x + dx * (radius + 2.5), y: center.y + dy * (radius + 2.5)))
-                let color = fraction < elapsed ? fig(0.231, 0.231, 0.231) : fig(1, 0.349, 0.047)
-                context.stroke(tick, with: .color(color), lineWidth: 1)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
     // MARK: Actions
 
     private func setDuration(_ minutes: Int) {
@@ -281,11 +225,6 @@ struct PomodoroDialWidget: View {
         case .longBreak: pomodoro.settings.longBreakMinutes = minutes
         }
         if !pomodoro.isRunning { pomodoro.select(pomodoro.phase) }
-    }
-
-    private func selectPhase(_ phase: PomodoroPhase) {
-        pomodoro.select(phase)
-        revealSelected()
     }
 
     private func shiftWindow(_ delta: Int) {
@@ -298,6 +237,112 @@ struct PomodoroDialWidget: View {
         if index < start || index >= start + Self.chipArcs.count {
             windowStart = index - 1
         }
+    }
+}
+
+// MARK: - Komponen pomodoro (dipakai widget & notch)
+
+/// Sisa waktu; berkedip oranye saat alarm berbunyi.
+struct PomodoroTimeText: View {
+    @EnvironmentObject private var pomodoro: PomodoroEngine
+    let size: CGFloat
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let blinkOff = pomodoro.isAlarmRinging && Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
+            Text(Fmt.duration(pomodoro.remaining))
+                .font(.system(size: size, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(pomodoro.isAlarmRinging ? fig(1, 0.349, 0.047) : Color.white)
+                .opacity(blinkOff ? 0.35 : 1)
+                .contentTransition(.numericText(countsDown: true))
+        }
+    }
+}
+
+/// Cincin tick — Ellipse 12 (stroke 5 pt, dash [1, 6]), mulai dari atas.
+/// Abu = waktu yang sudah berjalan, oranye = sisa.
+struct PomodoroTickRing: View {
+    let elapsed: Double
+    var tickLength: CGFloat = 5
+    var spacing: CGFloat = 7
+    var lineWidth: CGFloat = 1
+
+    var body: some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius = min(size.width, size.height) / 2 - tickLength / 2
+            let count = max(12, Int((2 * .pi * radius / spacing).rounded()))
+            for index in 0..<count {
+                let fraction = Double(index) / Double(count)
+                let angle = -Double.pi / 2 + fraction * 2 * .pi
+                let dx = cos(angle), dy = sin(angle)
+                var tick = Path()
+                tick.move(to: CGPoint(x: center.x + dx * (radius - tickLength / 2), y: center.y + dy * (radius - tickLength / 2)))
+                tick.addLine(to: CGPoint(x: center.x + dx * (radius + tickLength / 2), y: center.y + dy * (radius + tickLength / 2)))
+                let color = fraction < elapsed ? fig(0.231, 0.231, 0.231) : fig(1, 0.349, 0.047)
+                context.stroke(tick, with: .color(color), lineWidth: lineWidth)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Toggle focus / rest — Frame 17 (strip gelap, chip #5C5C5C, chip aktif ber-border gradien).
+struct PomodoroModeToggle: View {
+    @EnvironmentObject private var pomodoro: PomodoroEngine
+    var onSelect: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 2) {
+            chip("focus", selected: pomodoro.phase == .focus) { pomodoro.select(.focus) }
+            chip("rest", selected: pomodoro.phase != .focus) {
+                pomodoro.select(pomodoro.state.focusCountInCycle >= pomodoro.settings.longBreakEvery ? .longBreak : .shortBreak)
+            }
+        }
+        .padding(2)
+        .background(
+            LinearGradient(colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)],
+                           startPoint: UnitPoint(x: 0.502, y: 5.028), endPoint: UnitPoint(x: 0.502, y: 0.377)),
+            in: Capsule()
+        )
+    }
+
+    private func chip(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            onSelect()
+        } label: {
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 18)
+                .background(fig(0.361, 0.361, 0.361), in: Capsule())
+                .overlay {
+                    if selected {
+                        Capsule().strokeBorder(
+                            LinearGradient(colors: [fig(1, 1, 1), fig(0.6, 0.6, 0.6)], startPoint: .top, endPoint: .bottom),
+                            lineWidth: 1
+                        )
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Ikon reset — Frame (14×14), stroke #9C9C9C 1.75 pt membulat.
+struct ResetIcon: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            FigmaPath(data: "M 0.329 3.4347 C 1.3253 1.4012 3.416 0 5.8333 0 C 9.2155 0 11.9583 2.7428 11.9583 6.125 C 11.9583 9.5072 9.2155 12.25 5.8333 12.25 C 3.1033 12.25 0.791 10.4638 0 7.9963", offset: CGPoint(x: 1.167, y: 0.875))
+                .stroke(fig(0.612, 0.612, 0.612), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+            FigmaPath(data: "M 2.9167 2.9167 L 0 2.9167 L 0 0", offset: CGPoint(x: 1.458, y: 1.458))
+                .stroke(fig(0.612, 0.612, 0.612), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 14, height: 14)
     }
 }
 
@@ -369,7 +414,7 @@ struct FigmaPath: Shape {
 }
 
 /// Segitiga "M 0 0 L 0 H L W H/2 Z" (path vektor Figma) dengan sudut membulat.
-private struct Triangle: Shape {
+struct Triangle: Shape {
     var cornerRadius: CGFloat = 0
 
     func path(in rect: CGRect) -> Path {
@@ -392,7 +437,7 @@ private struct Triangle: Shape {
 }
 
 /// Tombol play/pause oranye — Frame 8 (66×39, radius 20).
-private struct PlayPauseButton: View {
+struct PlayPauseButton: View {
     let isRunning: Bool
     let action: () -> Void
 
@@ -440,7 +485,6 @@ private struct PlayPauseButton: View {
 struct TaskboardWidget: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \TodoItem.createdAt, order: .reverse) private var todos: [TodoItem]
-    @State private var newTitle = ""
 
     /// Belum selesai + yang diselesaikan hari ini (dicoret).
     private var visible: [TodoItem] {
@@ -486,7 +530,7 @@ struct TaskboardWidget: View {
             .scrollIndicators(.never)
             .place(31, 54, 241, 325)
 
-            inputBar.place(24, 387, 257, 32)
+            AddTaskBar().place(24, 387, 257, 32)
 
             StickerLabel(text: "taskboard", colors: [fig(0.627, 0.638, 0), fig(1, 0.635, 0.269)], angle: -11.82)
                 .frame(width: 118, height: 53)
@@ -496,18 +540,26 @@ struct TaskboardWidget: View {
         .environment(\.colorScheme, .light)
     }
 
-    /// Input "apa yang mau kamu lakukan hari ini?" + tombol add task — Frame 11.
-    private var inputBar: some View {
+}
+
+/// Input "apa yang mau kamu lakukan hari ini?" + tombol add task — Frame 11.
+struct AddTaskBar: View {
+    @Environment(\.modelContext) private var modelContext
+    @State private var title = ""
+    var compact = false
+
+    var body: some View {
         HStack(spacing: 8) {
             ZStack(alignment: .leading) {
-                if newTitle.isEmpty {
+                if title.isEmpty {
                     Text("apa yang mau kamu lakukan hari ini?")
                         .font(.system(size: 10))
                         .tracking(-0.4)
                         .foregroundStyle(fig(0.659, 0.659, 0.659))
+                        .lineLimit(1)
                         .allowsHitTesting(false)
                 }
-                TextField("", text: $newTitle)
+                TextField("", text: $title)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
                     .foregroundStyle(Color.black)
@@ -520,7 +572,7 @@ struct TaskboardWidget: View {
                     .tracking(-0.32)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, compact ? 5 : 6)
                     .background {
                         Capsule()
                             .fill(
@@ -543,20 +595,23 @@ struct TaskboardWidget: View {
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(Color.white, in: Capsule())
+        .environment(\.colorScheme, .light)
     }
 
     private func add() {
-        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
-        withAnimation { modelContext.insert(TodoItem(title: title, dueDate: Calendar.current.startOfDay(for: Date()))) }
-        E2E.log("todo added \(title)")
-        newTitle = ""
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        withAnimation { modelContext.insert(TodoItem(title: text, dueDate: Calendar.current.startOfDay(for: Date()))) }
+        E2E.log("todo added \(text)")
+        title = ""
     }
 }
 
 /// Satu baris tugas — Frame 10.
-private struct TaskboardRow: View {
+struct TaskboardRow: View {
     @Bindable var todo: TodoItem
+    var width: CGFloat = 241
+    var compact = false
     let onDelete: () -> Void
 
     var body: some View {
@@ -583,8 +638,8 @@ private struct TaskboardRow: View {
 
             TextField("", text: $todo.title)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14, weight: .semibold))
-                .tracking(-0.56)
+                .font(.system(size: compact ? 12 : 14, weight: .semibold))
+                .tracking(compact ? -0.48 : -0.56)
                 .foregroundStyle(todo.isDone ? Color(hex: "9A9A9A") : Color.black)
                 .strikethrough(todo.isDone, color: Color(hex: "9A9A9A"))
                 .onSubmit {
@@ -627,8 +682,8 @@ private struct TaskboardRow: View {
             .menuIndicator(.hidden)
             .fixedSize()
         }
-        .padding(12)
-        .frame(width: 241, alignment: .leading)
+        .padding(compact ? 8 : 12)
+        .frame(width: width, alignment: .leading)
         .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 

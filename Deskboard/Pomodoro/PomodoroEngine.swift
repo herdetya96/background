@@ -11,6 +11,8 @@ final class PomodoroEngine: ObservableObject {
 
     @Published private(set) var state: PomodoroState
     @Published private(set) var now = Date()
+    /// Alarm sedang berbunyi (waktu fase habis, belum dihentikan).
+    @Published private(set) var isAlarmRinging = false
     @Published var settings: PomodoroSettings {
         didSet {
             guard settings != oldValue else { return }
@@ -31,6 +33,7 @@ final class PomodoroEngine: ObservableObject {
         ticker = Timer.publish(every: 1, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] date in self?.tick(date) }
+        AlarmPlayer.shared.onAutoStop = { [weak self] in self?.isAlarmRinging = false }
     }
 
     // MARK: Derived
@@ -50,6 +53,7 @@ final class PomodoroEngine: ObservableObject {
     // MARK: Actions
 
     func start() {
+        stopAlarm()
         if !askedForNotifications {
             askedForNotifications = true
             Task { await PomodoroNotifier.requestAuthorization() }
@@ -63,23 +67,47 @@ final class PomodoroEngine: ObservableObject {
         commit()
     }
 
+    /// Tombol play/jeda (dengan efek suara). Saat alarm berbunyi: matikan alarm & mulai fase berikutnya.
     func toggle() {
-        state.isRunning ? pause() : start()
+        if isAlarmRinging {
+            stopAlarm()
+            if state.isRunning { return } // fase berikutnya sudah otomatis berjalan
+        }
+        let starting = !state.isRunning
+        PomodoroSounds.playToggle(starting: starting)
+        starting ? start() : pause()
     }
 
     func reset() {
+        stopAlarm()
         PomodoroLogic.reset(&state, settings: settings)
         commit()
     }
 
     func skip() {
+        stopAlarm()
         PomodoroLogic.complete(&state, settings: settings, context: nil, countAsCompleted: false)
         commit()
     }
 
     func select(_ phase: PomodoroPhase) {
+        stopAlarm()
         PomodoroLogic.select(phase, state: &state, settings: settings)
         commit()
+    }
+
+    /// Khusus tes CI: anggap fase sekarang sudah habis (memicu alarm).
+    func debugFinishNow() {
+        if !state.isRunning { PomodoroLogic.start(&state) }
+        state.endDate = Date()
+        tick(Date())
+    }
+
+    func stopAlarm() {
+        guard isAlarmRinging else { return }
+        isAlarmRinging = false
+        AlarmPlayer.shared.stop()
+        E2E.log("alarm stop")
     }
 
     /// Ambil perubahan dari widget (App Intent) dan cek fase yang sudah habis.
@@ -100,7 +128,12 @@ final class PomodoroEngine: ObservableObject {
     private func finishPhase() {
         let context = SharedModelContainer.shared.mainContext
         PomodoroLogic.complete(&state, settings: settings, context: context, now: now)
-        NSSound(named: NSSound.Name("Glass"))?.play()
+        if SoundPreferences.alarm {
+            isAlarmRinging = true
+            AlarmPlayer.shared.start()
+        } else {
+            NSSound(named: NSSound.Name("Glass"))?.play()
+        }
         commit()
     }
 

@@ -212,6 +212,8 @@ struct PomodoroView: View {
 /// Dipakai di sheet pomodoro dan halaman Pengaturan.
 struct PomodoroSettingsSection: View {
     @EnvironmentObject private var engine: PomodoroEngine
+    @AppStorage(SoundPreferences.effectsKey, store: AppGroup.defaults) private var soundEffects = true
+    @AppStorage(SoundPreferences.alarmKey, store: AppGroup.defaults) private var alarm = true
 
     var body: some View {
         Section("Durasi") {
@@ -219,6 +221,14 @@ struct PomodoroSettingsSection: View {
             Stepper("Istirahat: \(engine.settings.shortBreakMinutes) menit", value: $engine.settings.shortBreakMinutes, in: 1...30)
             Stepper("Istirahat panjang: \(engine.settings.longBreakMinutes) menit", value: $engine.settings.longBreakMinutes, in: 5...60, step: 5)
             Stepper("Istirahat panjang tiap \(engine.settings.longBreakEvery) sesi", value: $engine.settings.longBreakEvery, in: 2...8)
+        }
+        Section("Suara") {
+            Toggle("Efek suara saat menekan play / jeda", isOn: $soundEffects)
+            Toggle("Alarm saat waktu habis", isOn: $alarm)
+            Button("Coba suara alarm") { AlarmPlayer.shared.preview() }
+            Text("Alarm berbunyi berulang sampai kamu menekan play, ulang, atau Stop di notch (maks. \(Int(AlarmPlayer.maxDuration)) detik).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         Section("Kebiasaan") {
             Stepper("Target harian: \(engine.settings.dailyGoal) pomodoro", value: $engine.settings.dailyGoal, in: 1...20)

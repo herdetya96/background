@@ -10,7 +10,7 @@ final class NotchModel: ObservableObject {
     @Published var notchSize = CGSize(width: 190, height: 32)
     @Published var hasNotch = false
 
-    static let expandedSize = CGSize(width: 540, height: 218)
+    static let expandedSize = CGSize(width: 600, height: 248)
     static let sideWidth: CGFloat = 64
     /// Notch "telinga" kecil di sudut atas supaya menyatu dengan menu bar.
     static let ear: CGFloat = 8
@@ -28,7 +28,7 @@ final class NotchController {
     static let shared = NotchController()
 
     /// Ukuran jendela (cukup untuk keadaan melebar). Area di luar bentuk notch meneruskan klik.
-    static let canvas = CGSize(width: 640, height: 280)
+    static let canvas = CGSize(width: 680, height: 300)
 
     let model = NotchModel()
     private var window: DesktopWindow?
@@ -153,6 +153,10 @@ final class NotchController {
         let frame = window.frame
         let point = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
 
+        // Alarm berbunyi → buka notch & tahan terbuka sampai alarm dimatikan.
+        let alarm = PomodoroEngine.shared.isAlarmRinging
+        if alarm && !model.isExpanded { setExpanded(true) }
+
         if !model.isExpanded {
             // Arahkan kursor ke notch → melebar.
             if visibleRect(expanded: false).insetBy(dx: -4, dy: -2).contains(point) {
@@ -163,7 +167,7 @@ final class NotchController {
         } else {
             // Jangan menutup selagi sedang mengetik di panel.
             let isTyping = window.isKeyWindow && window.firstResponder is NSTextView
-            if !isTyping {
+            if !isTyping && !alarm {
                 if let since = outsideSince {
                     if Date().timeIntervalSince(since) > 0.45 { setExpanded(false) }
                 } else {

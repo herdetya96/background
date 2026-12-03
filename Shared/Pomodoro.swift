@@ -199,6 +199,17 @@ enum PomodoroLogic {
     }
 }
 
+/// Preferensi suara pomodoro (disimpan di App Group).
+enum SoundPreferences {
+    static let effectsKey = "sound.effects"
+    static let alarmKey = "sound.alarm"
+
+    /// Klik saat menekan play / jeda.
+    static var effects: Bool { AppGroup.defaults.object(forKey: effectsKey) as? Bool ?? true }
+    /// Alarm lonceng berulang saat waktu habis (dari app).
+    static var alarm: Bool { AppGroup.defaults.object(forKey: alarmKey) as? Bool ?? true }
+}
+
 enum PomodoroNotifier {
     static let identifier = "pomodoro.phase.end"
 
@@ -220,7 +231,8 @@ enum PomodoroNotifier {
             content.title = "Istirahat selesai ⏰"
             content.body = "Yuk lanjut fokus lagi."
         }
-        content.sound = .default
+        // Kalau alarm app aktif, notifikasi tanpa suara supaya tidak berbunyi dobel.
+        content.sound = SoundPreferences.alarm ? nil : .default
         content.interruptionLevel = .timeSensitive
 
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, endDate.timeIntervalSinceNow), repeats: false)

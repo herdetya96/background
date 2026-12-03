@@ -29,41 +29,46 @@ struct NotchShape: Shape {
     }
 }
 
-/// Isi panel notch.
+/// Isi panel notch — memakai komponen & gaya yang sama dengan widget desain Figma
+/// (dial pomodoro, cincin tick oranye, toggle focus/rest, tombol play oranye, kartu taskboard).
 struct NotchView: View {
     @ObservedObject var model: NotchModel
     @EnvironmentObject private var pomodoro: PomodoroEngine
     @EnvironmentObject private var calendar: GoogleCalendarService
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \TodoItem.createdAt, order: .reverse) private var allTodos: [TodoItem]
-    @State private var newTask = ""
 
-    /// Warna aksen dari desain Figma (tombol play pomodoro).
-    private let orange = LinearGradient(
-        colors: [Color(red: 1, green: 0.349, blue: 0.047), Color(red: 1, green: 0.837, blue: 0.556)],
-        startPoint: .bottom, endPoint: .top
-    )
-    private let orangeSolid = Color(red: 1, green: 0.42, blue: 0.12)
+    private let orange = fig(1, 0.349, 0.047)
 
-    private var todayTodos: [TodoItem] {
+    private var visibleTodos: [TodoItem] {
         let cal = Calendar.current
         let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) ?? Date()
         return allTodos
-            .filter { !$0.isDone && ($0.dueDate.map { $0 < tomorrow } ?? true) }
+            .filter { todo in
+                if todo.isDone { return todo.completedAt.map(cal.isDateInToday) ?? false }
+                return todo.dueDate.map { $0 < tomorrow } ?? true
+            }
             .sorted { lhs, rhs in
+                if lhs.isDone != rhs.isDone { return !lhs.isDone }
                 if lhs.priorityRaw != rhs.priorityRaw { return lhs.priorityRaw > rhs.priorityRaw }
                 return (lhs.dueDate ?? .distantFuture) < (rhs.dueDate ?? .distantFuture)
             }
     }
 
+    private var openCount: Int { visibleTodos.filter { !$0.isDone }.count }
+
     private var isTimerActive: Bool {
-        pomodoro.isRunning || pomodoro.remaining < pomodoro.state.phaseDuration
+        pomodoro.isRunning || pomodoro.remaining < pomodoro.state.phaseDuration || pomodoro.isAlarmRinging
+    }
+
+    private var nextEvent: CalendarEvent? {
+        calendar.upcomingEvents.first { $0.end > Date() && $0.occurs(on: Date()) }
     }
 
     var body: some View {
         let size = model.visibleSize
         ZStack(alignment: .top) {
-            NotchShape(bottomRadius: model.isExpanded ? 28 : 11)
+            NotchShape(bottomRadius: model.isExpanded ? 30 : 11)
                 .fill(Color.black)
                 .shadow(color: .black.opacity(model.isExpanded ? 0.45 : 0), radius: 18, y: 10)
 
@@ -87,39 +92,38 @@ struct NotchView: View {
 
     private var collapsed: some View {
         HStack(spacing: 0) {
-            // Kiri: progres pomodoro atau jumlah tugas.
+            // Kiri: cincin tick mini (seperti dial) / lonceng saat alarm / jumlah tugas.
             HStack(spacing: 5) {
-                if isTimerActive {
-                    ZStack {
-                        Circle().stroke(Color.white.opacity(0.15), lineWidth: 2.5)
-                        Circle()
-                            .trim(from: 0, to: max(0.001, 1 - pomodoro.progress))
-                            .stroke(orangeSolid, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: 13, height: 13)
+                if pomodoro.isAlarmRinging {
+                    Image(systemName: "bell.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(orange)
+                        .symbolEffect(.bounce, options: .repeating, value: pomodoro.isAlarmRinging)
+                } else if isTimerActive {
+                    PomodoroTickRing(elapsed: pomodoro.progress, tickLength: 2.5, spacing: 2.6, lineWidth: 1)
+                        .frame(width: 16, height: 16)
                 } else {
                     Image(systemName: "checklist").font(.system(size: 11, weight: .semibold))
-                    Text("\(todayTodos.count)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                    Text("\(openCount)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
                 }
             }
             .frame(width: NotchModel.sideWidth, alignment: .center)
 
             Spacer(minLength: model.notchSize.width)
 
-            // Kanan: sisa waktu pomodoro atau jam.
+            // Kanan: sisa waktu (oranye, berkedip saat alarm) atau jam.
             Group {
                 if isTimerActive {
-                    Text(Fmt.duration(pomodoro.remaining))
-                        .foregroundStyle(orangeSolid)
+                    PomodoroTimeText(size: 12)
+                        .foregroundStyle(orange)
                 } else {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
-                        Text(Fmt.time(context.date))
+                        Text(Fmt.date(context.date, "HH:mm", locale: Fmt.english))
+                            .font(.system(size: 12, weight: .semibold))
+                            .monospacedDigit()
                     }
                 }
             }
-            .font(.system(size: 12, weight: .semibold))
-            .monospacedDigit()
             .frame(width: NotchModel.sideWidth, alignment: .center)
         }
         .padding(.horizontal, NotchModel.ear)
@@ -130,11 +134,17 @@ struct NotchView: View {
 
     private var expanded: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Baris atas sejajar notch: tanggal di kiri, tombol di kanan (tengah = kamera).
+            // Baris atas sejajar notch (tengah = kamera).
             HStack {
-                Text(Fmt.date(Date(), "EEEE, d MMM"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.7))
+                if pomodoro.isAlarmRinging {
+                    Label("Waktu habis!", systemImage: "bell.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(orange)
+                } else {
+                    Text(Fmt.date(Date(), "EEE, d MMM", locale: Fmt.english))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
                 Spacer()
                 Button { openDeskboard(.todo) } label: {
                     Image(systemName: "macwindow").font(.system(size: 12, weight: .semibold))
@@ -144,122 +154,142 @@ struct NotchView: View {
                 .help("Buka jendela Deskboard")
             }
             .frame(height: max(model.notchSize.height, 24))
-            .padding(.horizontal, 30)
+            .padding(.horizontal, 32)
 
             HStack(alignment: .top, spacing: 18) {
-                pomodoroPanel
-                Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1)
-                tasksPanel
+                dial
+                taskCard
             }
-            .padding(.horizontal, 30)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 26)
+            .padding(.bottom, 18)
         }
     }
 
-    private var pomodoroPanel: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Circle().stroke(Color.white.opacity(0.1), lineWidth: 6)
-                Circle()
-                    .trim(from: 0, to: max(0.001, 1 - pomodoro.progress))
-                    .stroke(orange, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1), value: pomodoro.progress)
-                VStack(spacing: 0) {
-                    Text(Fmt.duration(pomodoro.remaining))
-                        .font(.system(size: 22, weight: .bold))
-                        .monospacedDigit()
-                    Text(pomodoro.phase.title)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
+    /// Dial pomodoro mini — piringan abu (Ellipse 4), muka gelap (Ellipse 5), cincin tick (Ellipse 12).
+    private var dial: some View {
+        ZStack {
+            Circle().fill(fig(0.851, 0.851, 0.851))
+            Circle()
+                .fill(
+                    LinearGradient(colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)], startPoint: .bottom, endPoint: .top)
+                        .shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4))
+                )
+                .padding(6)
+            PomodoroTickRing(elapsed: pomodoro.progress, tickLength: 4, spacing: 6)
+                .padding(10)
+
+            VStack(spacing: 6) {
+                if pomodoro.isAlarmRinging {
+                    Text("waktu habis")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(-0.4)
+                        .foregroundStyle(orange)
+                        .frame(height: 22)
+                } else {
+                    PomodoroModeToggle()
                 }
-            }
-            .frame(width: 96, height: 96)
-
-            HStack(spacing: 12) {
-                notchIconButton("arrow.counterclockwise", help: "Ulang") { pomodoro.reset() }
-                Button { pomodoro.toggle() } label: {
-                    Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 28)
-                        .background(orange, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .help(pomodoro.isRunning ? "Jeda" : "Mulai")
-                notchIconButton("forward.end.fill", help: "Lewati fase") { pomodoro.skip() }
-            }
-        }
-        .frame(width: 150)
-    }
-
-    private var tasksPanel: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Tugas hari ini")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.6))
-
-            if todayTodos.isEmpty {
-                Text("Semua beres 🎉")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(.vertical, 4)
-            }
-            ForEach(todayTodos.prefix(3)) { todo in
+                PomodoroTimeText(size: 32)
                 HStack(spacing: 8) {
-                    Button {
-                        withAnimation(.snappy) { todo.toggle() }
-                    } label: {
-                        Circle()
-                            .strokeBorder(todo.priority == .high ? orangeSolid : Color.white.opacity(0.45), lineWidth: 1.5)
-                            .frame(width: 14, height: 14)
+                    if pomodoro.isAlarmRinging {
+                        Button { pomodoro.stopAlarm() } label: {
+                            Text("Stop")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 66, height: 30)
+                                .background(
+                                    LinearGradient(colors: [fig(1, 0.349, 0.047), fig(1, 0.837, 0.556)],
+                                                   startPoint: UnitPoint(x: 0.5, y: 0.848), endPoint: UnitPoint(x: 0.5, y: 0.021)),
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Matikan alarm")
+                    } else {
+                        PlayPauseButton(isRunning: pomodoro.isRunning) { pomodoro.toggle() }
+                            .scaleEffect(0.8)
+                            .frame(width: 53, height: 31)
+                        Button { pomodoro.reset() } label: {
+                            ResetIcon().padding(4).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Ulang timer")
                     }
-                    .buttonStyle(.plain)
-                    Text(todo.title)
-                        .font(.system(size: 13, weight: .medium))
-                        .lineLimit(1)
                 }
             }
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 6) {
-                Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundStyle(orangeSolid)
-                TextField("Tambah tugas… (Enter)", text: $newTask)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .onSubmit(addTask)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.white.opacity(0.08), in: Capsule())
-
-            if let event = calendar.upcomingEvents.first(where: { $0.end > Date() }) {
-                Label("\(event.title) · \(event.occurs(on: Date()) ? event.timeText : Fmt.relativeDue(event.start))", systemImage: "calendar")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .lineLimit(1)
-            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(width: 176, height: 176)
     }
 
-    private func notchIconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .background(Color.white.opacity(0.1), in: Circle())
+    /// Kartu taskboard — Rectangle 7 (gradien #D9D9D9 → #E5E5E5), baris putih, input add task.
+    private var taskCard: some View {
+        let width: CGFloat = 340
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                StickerLabel(text: "taskboard", colors: [fig(0.627, 0.638, 0), fig(1, 0.635, 0.269)], angle: -6)
+                    .scaleEffect(0.6, anchor: .leading)
+                    .frame(width: 80, height: 20, alignment: .leading)
+                Spacer()
+                Text(Fmt.date(Date(), "d MMM yyyy", locale: Fmt.english))
+                    .font(.system(size: 10))
+                    .tracking(-0.4)
+                    .foregroundStyle(fig(0.307, 0.307, 0.307))
+            }
+            .frame(height: 20)
+
+            if let event = nextEvent {
+                eventRow(event, width: width - 16)
+            }
+
+            ScrollView {
+                VStack(spacing: 5) {
+                    if visibleTodos.isEmpty {
+                        Text("Semua beres 🎉")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(fig(0.45, 0.45, 0.45))
+                            .padding(.vertical, 8)
+                    }
+                    ForEach(visibleTodos.prefix(6)) { todo in
+                        TaskboardRow(todo: todo, width: width - 16, compact: true) {
+                            withAnimation { modelContext.delete(todo) }
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+
+            AddTaskBar(compact: true)
+                .frame(height: 28)
         }
-        .buttonStyle(.plain)
-        .help(help)
+        .padding(8)
+        .frame(width: width, height: 176, alignment: .topLeading)
+        .background(
+            LinearGradient(colors: [fig(0.851, 0.851, 0.851), fig(0.897, 0.897, 0.897)], startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .environment(\.colorScheme, .light)
     }
 
-    private func addTask() {
-        let title = newTask.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
-        modelContext.insert(TodoItem(title: title, dueDate: Calendar.current.startOfDay(for: Date())))
-        E2E.log("notch todo added \(title)")
-        newTask = ""
+    /// Baris acara — gaya Frame 22 widget kalender (kartu putih + garis oranye).
+    private func eventRow(_ event: CalendarEvent, width: CGFloat) -> some View {
+        HStack {
+            Text(event.title)
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(-0.48)
+                .foregroundStyle(.black)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Text(event.isAllDay ? "all day" : Fmt.date(event.start, "HH:mm", locale: Fmt.english))
+                .font(.system(size: 10))
+                .tracking(-0.4)
+                .foregroundStyle(fig(0.307, 0.307, 0.307))
+        }
+        .padding(.horizontal, 12)
+        .frame(width: width, height: 28)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(bottomTrailingRadius: 10, topTrailingRadius: 10, style: .circular)
+                .fill(fig(1, 0.404, 0.067))
+                .frame(width: 4, height: 16)
+        }
     }
 }

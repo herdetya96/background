@@ -108,6 +108,11 @@ jobs:
             NX=$(echo "$N" | awk '{print $4 + $6 / 2}'); NY=$(echo "$N" | awk '{print $5 + 4}')
             swift scripts/e2e-input.swift move $NX $NY; sleep 1.5
             screencapture -x -C notch.png || true
+            # Jauhkan kursor (notch mengecil), lalu tunggu alarm uji → notch harus terbuka sendiri.
+            swift scripts/e2e-input.swift move 500 500
+            for i in $(seq 1 40); do grep -q "^E2E alarm start" e2e.txt && break; sleep 1; done
+            sleep 1.5
+            screencapture -x -C alarm.png || true
           fi
           screencapture -x -C shot.png || true
           echo "--- log akhir"; grep "^E2E" e2e.txt | tail -40
@@ -116,6 +121,10 @@ jobs:
             sips -Z 1400 shot.png --out shot-small.png >/dev/null
             cp shot-small.png dist/e2e-screen.png
             echo "SNAPSHOT-BEGIN e2e"; base64 -i shot-small.png | fold -w 2000; echo "SNAPSHOT-END e2e"
+          fi
+          if [ -f alarm.png ]; then
+            sips -Z 1400 alarm.png --out alarm-small.png >/dev/null
+            echo "SNAPSHOT-BEGIN alarm"; base64 -i alarm-small.png | fold -w 2000; echo "SNAPSHOT-END alarm"
           fi
           if [ -f notch.png ]; then
             sips -Z 1400 notch.png --out notch-small.png >/dev/null
