@@ -85,6 +85,7 @@ extension View {
             .environmentObject(PomodoroEngine.shared)
             .environmentObject(GoogleCalendarService.shared)
             .environmentObject(WallpaperService.shared)
+            .environmentObject(WeatherService.shared)
             .modelContainer(SharedModelContainer.shared)
     }
 }

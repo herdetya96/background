@@ -248,7 +248,8 @@ struct DesktopOverlayView: View {
         case .pomodoro: return EmeraldDesign.pomodoroSize
         case .todo: return EmeraldDesign.taskboardSize
         case .photo: return EmeraldDesign.photodumpSize
-        case .clock, .agenda, .diary: return CGSize(width: wide, height: smallSide)
+        case .agenda: return EmeraldDesign.calendarSize
+        case .clock, .diary: return CGSize(width: wide, height: smallSide)
         case .focus, .sticky: return CGSize(width: smallSide, height: smallSide)
         }
     }
@@ -315,7 +316,9 @@ struct DesktopOverlayView: View {
         let pomodoro = center(861, 30, EmeraldDesign.pomodoroSize)
         let taskboard = center(880, 320, EmeraldDesign.taskboardSize)
         let photodump = center(15, 460, EmeraldDesign.photodumpSize)
+        let calendar = center(-3, 25, EmeraldDesign.calendarSize)
         return [
+            (.agenda, calendar.0, calendar.1),
             (.pomodoro, pomodoro.0, pomodoro.1),
             (.todo, taskboard.0, taskboard.1),
             (.photo, photodump.0, photodump.1)
@@ -323,7 +326,7 @@ struct DesktopOverlayView: View {
     }
 
     /// Versi tata letak bawaan. Naikkan untuk menerapkan tata letak baru sekali ke pengguna lama.
-    private static let layoutVersion = 2
+    private static let layoutVersion = 3
 
     private func seedIfNeeded() {
         let key = "desktop.layoutVersion"

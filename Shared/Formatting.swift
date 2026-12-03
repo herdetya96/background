@@ -7,19 +7,23 @@ enum Fmt {
     private static let lock = NSLock()
 
     /// Format tanggal pakai template (mis. "EEEE d MMMM") dengan locale Indonesia.
-    static func date(_ date: Date, _ template: String) -> String {
+    static func date(_ date: Date, _ template: String, locale: Locale = Fmt.locale) -> String {
         lock.lock(); defer { lock.unlock() }
+        let key = locale.identifier + "|" + template
         let formatter: DateFormatter
-        if let cached = cache[template] {
+        if let cached = cache[key] {
             formatter = cached
         } else {
             formatter = DateFormatter()
             formatter.locale = locale
             formatter.setLocalizedDateFormatFromTemplate(template)
-            cache[template] = formatter
+            cache[key] = formatter
         }
         return formatter.string(from: date)
     }
+
+    /// Bahasa Inggris — label widget desain Figma memakai "1 Dec 2026", "wed", "DEC".
+    static let english = Locale(identifier: "en_US_POSIX")
 
     static func time(_ date: Date) -> String { Self.date(date, "HH:mm") }
 

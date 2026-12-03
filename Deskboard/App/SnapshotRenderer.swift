@@ -22,6 +22,7 @@ enum SnapshotRenderer {
 
         let scene = ZStack(alignment: .topLeading) {
             EmeraldGridWallpaper()
+            CalendarDeviceWidget().offset(x: -3, y: 25)
             PomodoroDialWidget().offset(x: 861, y: 30)
             TaskboardWidget().offset(x: 880, y: 320)
             PhotodumpWidget().offset(x: 15, y: 460)
@@ -29,6 +30,8 @@ enum SnapshotRenderer {
         .frame(width: 1200, height: 800, alignment: .topLeading)
         .environmentObject(PomodoroEngine.shared)
         .environmentObject(AppState.shared)
+        .environmentObject(GoogleCalendarService.shared)
+        .environmentObject(WeatherService.shared)
         .modelContainer(container)
         .environment(\.colorScheme, .dark)
 
@@ -47,6 +50,7 @@ enum SnapshotRenderer {
             .environmentObject(PomodoroEngine.shared)
             .environmentObject(GoogleCalendarService.shared)
             .environmentObject(WallpaperService.shared)
+            .environmentObject(WeatherService.shared)
             .modelContainer(container)
             .environment(\.colorScheme, .dark)
 

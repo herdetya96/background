@@ -13,6 +13,7 @@ enum EmeraldDesign {
     static let pomodoroSize = CGSize(width: 323, height: 333)
     static let taskboardSize = CGSize(width: 290, height: 432)
     static let photodumpSize = CGSize(width: 320, height: 330)
+    static let calendarSize = CGSize(width: 465, height: 317)
 
     /// Bayangan "3D" yang dipakai dial & bingkai foto (CSS: -10px 14px 30px rgba(0,0,0,.25)).
     static let dropShadow = (color: Color.black.opacity(0.25), radius: CGFloat(15), x: CGFloat(-10), y: CGFloat(14))
@@ -22,7 +23,7 @@ extension DesktopWidgetKind {
     /// Widget yang tampilannya mengikuti desain Figma (gaya/warna aksen tidak berlaku).
     var hasCustomDesign: Bool {
         switch self {
-        case .pomodoro, .todo, .photo: return true
+        case .pomodoro, .todo, .photo, .agenda: return true
         default: return false
         }
     }
@@ -79,14 +80,31 @@ struct StickerLabel: View {
 
 struct PomodoroDialWidget: View {
     @EnvironmentObject private var pomodoro: PomodoroEngine
+    @State private var windowStart = 0
 
     static let durations = [5, 10, 15, 20, 25, 30, 45, 60]
+    /// Rentang sudut 4 chip durasi — Ellipse 8–11 (derajat Figma: 0 = kanan, searah jarum jam).
+    static let chipArcs: [(Double, Double)] = [
+        (228.651, 248.592), (249.679, 269.62), (271.154, 291.094), (292.088, 312.028)
+    ]
 
     private var selectedMinutes: Int { Int((pomodoro.state.phaseDuration / 60).rounded()) }
+    private var start: Int { min(max(windowStart, 0), Self.durations.count - Self.chipArcs.count) }
+
+    /// Gradien gelap strip (Frame 7 / Ellipse 7 / Frame 17).
+    private var stripGradient: LinearGradient {
+        LinearGradient(colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)],
+                       startPoint: UnitPoint(x: 0.502, y: 5.028), endPoint: UnitPoint(x: 0.502, y: 0.377))
+    }
+
+    /// Border chip terpilih — stroke gradien putih → #999 (INSIDE 1 pt).
+    private var selectedBorder: LinearGradient {
+        LinearGradient(colors: [fig(1, 1, 1), fig(0.6, 0.6, 0.6)], startPoint: .top, endPoint: .bottom)
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // Piringan bawah (memberi kesan tebal) — Ellipse 3.
+            // Piringan bawah — Ellipse 3.
             Circle()
                 .fill(LinearGradient(
                     colors: [fig(0.851, 0.851, 0.851), fig(0.451, 0.451, 0.451)],
@@ -109,9 +127,34 @@ struct PomodoroDialWidget: View {
                 )
                 .place(48, 24, 247, 247)
 
-            ring.place(56, 32, 232, 232)
+            // Jalur chip — Ellipse 7 (arc 225°–315°, inner 0.774, ujung membulat).
+            ArcBand(start: 225, end: 315, innerRatio: 0.774)
+                .fill(stripGradient)
+                .place(67, 43, 209, 209)
 
-            durationStrip
+            // Chip durasi — Ellipse 8–11 + angka.
+            ForEach(0..<Self.chipArcs.count, id: \.self) { slot in
+                chip(slot).place(67, 46, 209, 209)
+            }
+
+            // Ikon reset — Frame (14×14) di samping tombol play.
+            Button { pomodoro.reset() } label: {
+                ZStack(alignment: .topLeading) {
+                    FigmaPath(data: "M 0.329 3.4347 C 1.3253 1.4012 3.416 0 5.8333 0 C 9.2155 0 11.9583 2.7428 11.9583 6.125 C 11.9583 9.5072 9.2155 12.25 5.8333 12.25 C 3.1033 12.25 0.791 10.4638 0 7.9963", offset: CGPoint(x: 1.167, y: 0.875))
+                        .stroke(fig(0.612, 0.612, 0.612), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                    FigmaPath(data: "M 2.9167 2.9167 L 0 2.9167 L 0 0", offset: CGPoint(x: 1.458, y: 1.458))
+                        .stroke(fig(0.612, 0.612, 0.612), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                }
+                .frame(width: 14, height: 14)
+                .padding(6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Ulang timer")
+            .offset(x: 212 - 6, y: 205 - 6)
+
+            // Cincin tick — Ellipse 12 (stroke 5 pt, dash 1/6). Abu = waktu berjalan, oranye = sisa.
+            tickRing.place(53.5, 29.5, 237, 237)
 
             Text(Fmt.duration(pomodoro.remaining))
                 .font(.system(size: 55.4, weight: .bold))
@@ -119,85 +162,117 @@ struct PomodoroDialWidget: View {
                 .foregroundStyle(.white)
                 .contentTransition(.numericText(countsDown: true))
                 .frame(width: 247, height: 67)
-                .offset(x: 48, y: 114)
-                .help(pomodoro.phase.title)
+                .offset(x: 48, y: 120)
 
             PlayPauseButton(isRunning: pomodoro.isRunning) { pomodoro.toggle() }
                 .place(138, 193, 66, 39)
 
-            StickerLabel(text: "pomodoro", colors: [fig(0.003, 0.339, 0.149), fig(0.045, 0.564, 0.054)], angle: 12.73)
-                .frame(width: 121, height: 55)
-                .offset(x: 176, y: 12)
+            // Toggle focus / rest — Frame 17.
+            HStack(spacing: 2) {
+                modeChip("focus", selected: pomodoro.phase == .focus) { selectPhase(.focus) }
+                modeChip("rest", selected: pomodoro.phase != .focus) {
+                    selectPhase(pomodoro.state.focusCountInCycle >= pomodoro.settings.longBreakEvery ? .longBreak : .shortBreak)
+                }
+            }
+            .padding(2)
+            .background(stripGradient, in: Capsule())
+            .offset(x: 129, y: 97)
+
+            // Panah geser pilihan durasi — Vector 3 & 6.
+            arrow(left: true) { shiftWindow(-1) }
+                .position(x: 99.4, y: 85.8)
+            arrow(left: false) { shiftWindow(1) }
+                .position(x: 243.4, y: 85.8)
+
+            StickerLabel(text: "pomodoro", colors: [fig(0.003, 0.339, 0.149), fig(0.045, 0.564, 0.054)], angle: -11.27)
+                .frame(width: 120.6, height: 52.3)
+                .offset(x: 90, y: -7)
         }
         .frame(width: EmeraldDesign.pomodoroSize.width, height: EmeraldDesign.pomodoroSize.height, alignment: .topLeading)
+        .onAppear(perform: revealSelected)
     }
 
-    /// Cincin oranye — Ellipse 6 (arc, innerRadius 0.955 → tebal 5.19 pt, mulai dari atas).
-    /// Bagian yang menyala = sisa waktu fase ini; saat penuh identik dengan desain.
-    private var ring: some View {
-        let thickness: CGFloat = 116 * (1 - 0.955)
-        let gradient = LinearGradient(
-            colors: [fig(1, 0.349, 0.047), fig(0.246, 0.246, 0.246)],
-            startPoint: UnitPoint(x: 0.476, y: 0.351), endPoint: UnitPoint(x: 0.5, y: 0.022)
-        )
-        return Circle()
-            .inset(by: thickness / 2)
-            .trim(from: 0, to: max(0.0001, 1 - pomodoro.progress))
-            .rotation(.degrees(-90))
-            .stroke(gradient.shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4)), lineWidth: thickness)
-            .animation(.linear(duration: 1), value: pomodoro.progress)
-    }
+    // MARK: Parts
 
-    /// Strip pilihan durasi (menit) dengan panah kiri/kanan — Frame 7.
-    private var durationStrip: some View {
-        ScrollViewReader { proxy in
-            ZStack(alignment: .topLeading) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 1) {
-                        ForEach(Self.durations, id: \.self) { minutes in
-                            Button { setDuration(minutes) } label: {
-                                Text("\(minutes)")
-                                    .font(.system(size: 20, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                                    .frame(width: 37, height: 23)
-                                    .background(fig(0.361, 0.361, 0.361), in: Capsule())
-                                    .overlay {
-                                        if selectedMinutes == minutes {
-                                            Capsule().strokeBorder(
-                                                LinearGradient(colors: [fig(1, 1, 1), fig(0.6, 0.6, 0.6)], startPoint: .top, endPoint: .bottom),
-                                                lineWidth: 1
-                                            )
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .id(minutes)
-                            .help("\(minutes) menit")
-                        }
-                    }
-                    .padding(.horizontal, 2)
-                    .padding(.vertical, 1)
-                }
-                .frame(width: 132, height: 25)
-                .background(
-                    LinearGradient(
-                        colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)],
-                        startPoint: UnitPoint(x: 0.502, y: 5.028), endPoint: UnitPoint(x: 0.502, y: 0.377)
-                    )
-                )
-                .clipShape(Capsule())
-                .offset(x: 106, y: 79)
-
-                ArrowButton(pointsLeft: true) { step(-1, proxy: proxy) }
-                    .place(91, 81.5, 16, 20)
-                ArrowButton(pointsLeft: false) { step(1, proxy: proxy) }
-                    .place(237, 81.5, 16, 20)
+    private func chip(_ slot: Int) -> some View {
+        let minutes = Self.durations[start + slot]
+        let arc = Self.chipArcs[slot]
+        let selected = minutes == selectedMinutes
+        let mid = (arc.0 + arc.1) / 2
+        let radians = mid * .pi / 180
+        let center = CGPoint(x: 104.5 + 95 * cos(radians), y: 104.5 + 95 * sin(radians))
+        return ZStack(alignment: .topLeading) {
+            if selected {
+                ArcBand(start: arc.0, end: arc.1, innerRatio: 0.822).fill(selectedBorder)
+                ArcBand(start: arc.0, end: arc.1, innerRatio: 0.822, inset: 1).fill(fig(0.361, 0.361, 0.361))
+            } else {
+                ArcBand(start: arc.0, end: arc.1, innerRatio: 0.822).fill(fig(0.361, 0.361, 0.361))
             }
-            .onAppear { proxy.scrollTo(selectedMinutes, anchor: .center) }
+            Text("\(minutes)")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.white)
+                .fixedSize()
+                .rotationEffect(.degrees(mid - 270))
+                .position(center)
         }
+        .frame(width: 209, height: 209)
+        .contentShape(ArcBand(start: arc.0, end: arc.1, innerRatio: 0.822))
+        .onTapGesture { setDuration(minutes) }
+        .help("\(minutes) menit")
     }
+
+    private func modeChip(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 18)
+                .background(fig(0.361, 0.361, 0.361), in: Capsule())
+                .overlay {
+                    if selected { Capsule().strokeBorder(selectedBorder, lineWidth: 1) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func arrow(left: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Triangle(cornerRadius: 1.1)
+                .fill(fig(0.393, 0.393, 0.393))
+                .frame(width: 7.975, height: 11)
+                .scaleEffect(x: 1, y: left ? -1 : 1)
+                .rotationEffect(.degrees(left ? 144.25 : 35.75))
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(left ? "Durasi lebih pendek" : "Durasi lebih panjang")
+    }
+
+    /// Titik-titik tick: 1 pt panjang, jarak 6 pt (dash [1, 6]), tebal 5 pt, mulai dari atas.
+    private var tickRing: some View {
+        let elapsed = pomodoro.progress
+        return Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius = min(size.width, size.height) / 2 - 2.5
+            let count = Int((2 * .pi * radius / 7).rounded())
+            for index in 0..<count {
+                let fraction = Double(index) / Double(count)
+                let angle = -Double.pi / 2 + fraction * 2 * .pi
+                let dx = cos(angle), dy = sin(angle)
+                var tick = Path()
+                tick.move(to: CGPoint(x: center.x + dx * (radius - 2.5), y: center.y + dy * (radius - 2.5)))
+                tick.addLine(to: CGPoint(x: center.x + dx * (radius + 2.5), y: center.y + dy * (radius + 2.5)))
+                let color = fraction < elapsed ? fig(0.231, 0.231, 0.231) : fig(1, 0.349, 0.047)
+                context.stroke(tick, with: .color(color), lineWidth: 1)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    // MARK: Actions
 
     private func setDuration(_ minutes: Int) {
         switch pomodoro.phase {
@@ -205,34 +280,91 @@ struct PomodoroDialWidget: View {
         case .shortBreak: pomodoro.settings.shortBreakMinutes = minutes
         case .longBreak: pomodoro.settings.longBreakMinutes = minutes
         }
-        // Terapkan langsung kalau timer belum berjalan.
         if !pomodoro.isRunning { pomodoro.select(pomodoro.phase) }
     }
 
-    private func step(_ delta: Int, proxy: ScrollViewProxy) {
-        let list = Self.durations
-        let index = list.firstIndex(of: selectedMinutes) ?? list.firstIndex { $0 > selectedMinutes } ?? 0
-        let next = list[min(max(index + delta, 0), list.count - 1)]
-        setDuration(next)
-        withAnimation { proxy.scrollTo(next, anchor: .center) }
+    private func selectPhase(_ phase: PomodoroPhase) {
+        pomodoro.select(phase)
+        revealSelected()
+    }
+
+    private func shiftWindow(_ delta: Int) {
+        withAnimation(.snappy) { windowStart = start + delta }
+    }
+
+    /// Geser jendela chip supaya durasi aktif terlihat.
+    private func revealSelected() {
+        guard let index = Self.durations.firstIndex(of: selectedMinutes) else { return }
+        if index < start || index >= start + Self.chipArcs.count {
+            windowStart = index - 1
+        }
     }
 }
 
-/// Segitiga kecil abu (Vector 2/3).
-private struct ArrowButton: View {
-    let pointsLeft: Bool
-    let action: () -> Void
+/// Pita melengkung (ellipse arc Figma dengan innerRadius) berujung bulat.
+/// Sudut dalam derajat Figma: 0 = kanan, bertambah searah jarum jam.
+struct ArcBand: Shape {
+    var start: Double
+    var end: Double
+    var innerRatio: CGFloat
+    var inset: CGFloat = 0
 
-    var body: some View {
-        Button(action: action) {
-            Triangle(cornerRadius: 1.1)
-                .fill(fig(0.393, 0.393, 0.393))
-                .frame(width: 7.975, height: 11)
-                .rotationEffect(.degrees(pointsLeft ? 180 : 0))
-                .frame(width: 16, height: 20)
-                .contentShape(Rectangle())
+    func path(in rect: CGRect) -> Path {
+        let outer = min(rect.width, rect.height) / 2
+        let inner = outer * innerRatio
+        let mid = (outer + inner) / 2
+        let thickness = max(0.5, outer - inner - inset * 2)
+        // Ujung bulat tidak boleh melewati batas sudut aslinya.
+        let cap = Double((outer - inner) / 2 / mid) * 180 / .pi
+        var arc = Path()
+        arc.addArc(
+            center: CGPoint(x: rect.midX, y: rect.midY),
+            radius: mid,
+            startAngle: .degrees(start + cap),
+            endAngle: .degrees(end - cap),
+            clockwise: false
+        )
+        return arc.strokedPath(StrokeStyle(lineWidth: thickness, lineCap: .round))
+    }
+}
+
+/// Path vektor Figma (perintah absolut M/L/C/Q/Z) dengan offset posisi node.
+struct FigmaPath: Shape {
+    let data: String
+    var offset: CGPoint = .zero
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let tokens = data.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init)
+        var index = 0
+        func number() -> CGFloat {
+            defer { index += 1 }
+            return index < tokens.count ? CGFloat(Double(tokens[index]) ?? 0) : 0
         }
-        .buttonStyle(.plain)
+        func point() -> CGPoint {
+            let x = number(), y = number()
+            return CGPoint(x: x + offset.x + rect.minX, y: y + offset.y + rect.minY)
+        }
+        var command = "M"
+        while index < tokens.count {
+            if let first = tokens[index].first, first.isLetter {
+                command = tokens[index]
+                index += 1
+                if command == "Z" { path.closeSubpath(); continue }
+            }
+            switch command {
+            case "M": path.move(to: point()); command = "L"
+            case "L": path.addLine(to: point())
+            case "C":
+                let c1 = point(), c2 = point(), end = point()
+                path.addCurve(to: end, control1: c1, control2: c2)
+            case "Q":
+                let c = point(), end = point()
+                path.addQuadCurve(to: end, control: c)
+            default: index += 1
+            }
+        }
+        return path
     }
 }
 
@@ -328,7 +460,7 @@ struct TaskboardWidget: View {
                 .fill(LinearGradient(colors: [fig(0.851, 0.851, 0.851), fig(0.897, 0.897, 0.897)], startPoint: .top, endPoint: .bottom))
                 .place(16, 18, 271, 412)
 
-            Text(Fmt.date(Date(), "d MMM yyyy"))
+            Text(Fmt.date(Date(), "d MMM yyyy", locale: Fmt.english))
                 .font(.system(size: 10))
                 .tracking(-0.4)
                 .foregroundStyle(fig(0.307, 0.307, 0.307))
@@ -537,19 +669,26 @@ struct PhotodumpWidget: View {
     @Query(sort: \GalleryPhoto.createdAt, order: .reverse) private var photos: [GalleryPhoto]
     @State private var index = 0
     @State private var isDropTargeted = false
+    @State private var slideshow = false
 
     /// Favorit duluan, lalu yang terbaru.
     private var ordered: [GalleryPhoto] {
         photos.filter(\.isFavorite) + photos.filter { !$0.isFavorite }
     }
 
+    private var current: Int { ordered.isEmpty ? 0 : min(index, ordered.count - 1) }
+
     var body: some View {
         let list = ordered
-        let photo = list.isEmpty ? nil : list[min(index, list.count - 1)]
+        let photo = list.isEmpty ? nil : list[current]
 
         ZStack(alignment: .topLeading) {
+            // Slider samping — Rectangle 19 / 43 / 20 (di belakang bingkai).
+            slider(count: list.count)
+                .offset(x: 278, y: 100)
+
             // Lapisan bawah (ketebalan bingkai) — Rectangle 11.
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(LinearGradient(
                     colors: [fig(0.851, 0.851, 0.851), fig(0.451, 0.451, 0.451)],
                     startPoint: UnitPoint(x: 0.552, y: 1.097), endPoint: UnitPoint(x: 0.463, y: 0.175)
@@ -558,13 +697,13 @@ struct PhotodumpWidget: View {
                 .place(30, 39, 248, 242)
 
             // Bingkai — Rectangle 12.
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(fig(0.851, 0.851, 0.851))
                 .emeraldDropShadow()
                 .place(30, 29, 248, 238)
 
-            // Layar gelap — Rectangle 13 (sudut atas 30, dua inner shadow).
-            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular)
+            // Layar gelap — Rectangle 13 (keempat sudut 18, dua inner shadow).
+            RoundedRectangle(cornerRadius: 18, style: .circular)
                 .fill(
                     LinearGradient(colors: [fig(0.024, 0.024, 0.024), fig(0.246, 0.246, 0.246)], startPoint: .bottom, endPoint: .top)
                         .shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4))
@@ -572,29 +711,27 @@ struct PhotodumpWidget: View {
                 )
                 .place(33, 32, 242, 187)
 
-            // Foto miring — Rectangle 15 (isi dari Galeri).
-            Group {
+            // Foto — Rectangle 48 (212×143, sudut 8, alas #D9D9D9).
+            ZStack {
+                fig(0.851, 0.851, 0.851)
                 if let photo, let image = NSImage(data: photo.thumbnailData ?? photo.imageData) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 204, height: 129)
-                        .clipped()
+                    Image(nsImage: image).resizable().scaledToFill()
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "photo.badge.plus").font(.system(size: 22))
                         Text("Seret foto ke sini").font(.system(size: 11, weight: .medium))
                     }
-                    .foregroundStyle(Color.white.opacity(0.75))
-                    .frame(width: 204, height: 129)
-                    .background(Color.white.opacity(0.08))
+                    .foregroundStyle(fig(0.35, 0.35, 0.35))
                 }
             }
-            .rotationEffect(.degrees(-4.69))
-            .frame(width: 213.9, height: 145.3)
-            .offset(x: 48, y: 53)
+            .frame(width: 212, height: 143)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .onTapGesture { openDeskboard(.gallery) }
+            .help("Buka Galeri")
+            .offset(x: 48, y: 54)
 
-            // Pantulan cahaya — Vector 4 & 5 (path asli Figma).
+            // Pantulan cahaya — Vector 4 & 5.
             GlareBand(points: [(0, 186), (122.5, 0), (161, 0), (41, 186)])
                 .place(60, 33, 161, 186)
                 .allowsHitTesting(false)
@@ -603,30 +740,108 @@ struct PhotodumpWidget: View {
                 .allowsHitTesting(false)
 
             if isDropTargeted {
-                UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular)
+                RoundedRectangle(cornerRadius: 18, style: .circular)
                     .strokeBorder(Color(hex: "FFA245"), style: StrokeStyle(lineWidth: 3, dash: [7, 5]))
                     .place(33, 32, 242, 187)
                     .allowsHitTesting(false)
             }
+
+            // Tombol ◀ ▶ — Rectangle 16/17 + ikon (Frame 12×12).
+            PhotoButton(size: CGSize(width: 31, height: 31), orange: false, help: "Foto sebelumnya") {
+                step(-1, count: list.count)
+            } icon: {
+                FigmaPath(data: Self.triangleIcon, offset: CGPoint(x: 2.0, y: 1.483)) // dibalik → x 2.385…10 seperti desain
+                    .fill(LinearGradient(colors: [fig(1, 1, 1), fig(0.6, 0.6, 0.6)], startPoint: .top, endPoint: .bottom))
+                    .scaleEffect(x: -1, y: 1)
+            }
+            .offset(x: 41, y: 225)
+
+            PhotoButton(size: CGSize(width: 30, height: 31), orange: false, help: "Foto berikutnya") {
+                step(1, count: list.count)
+            } icon: {
+                FigmaPath(data: Self.triangleIcon, offset: CGPoint(x: 2.667, y: 1.483))
+                    .fill(LinearGradient(colors: [fig(1, 1, 1), fig(0.6, 0.6, 0.6)], startPoint: .top, endPoint: .bottom))
+            }
+            .offset(x: 74, y: 225)
+
+            // Tombol oranye — slideshow otomatis (ikon loop).
+            PhotoButton(size: CGSize(width: 30, height: 31), orange: true, help: slideshow ? "Hentikan slideshow" : "Putar slideshow") {
+                slideshow.toggle()
+            } icon: {
+                LoopIcon()
+                    .rotationEffect(.degrees(slideshow ? 360 : 0))
+                    .animation(slideshow ? .linear(duration: 2.5).repeatForever(autoreverses: false) : .default, value: slideshow)
+            }
+            .offset(x: 237, y: 225)
 
             StickerLabel(text: "photodump", colors: [fig(0.627, 0.638, 0), fig(1, 0.635, 0.269)], angle: 7.08)
                 .frame(width: 135, height: 46)
                 .offset(x: 152, y: 11)
         }
         .frame(width: EmeraldDesign.photodumpSize.width, height: EmeraldDesign.photodumpSize.height, alignment: .topLeading)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if list.isEmpty {
-                openDeskboard(.gallery)
-            } else {
-                withAnimation(.snappy) { index = (min(index, list.count - 1) + 1) % list.count }
-            }
-        }
-        .help(list.isEmpty ? "Klik untuk membuka Galeri, atau seret foto ke sini" : "Klik untuk foto berikutnya (\(min(index, list.count - 1) + 1)/\(list.count))")
         .dropDestination(for: Data.self) { items, _ in
             Task { await importPhotos(items) }
             return true
         } isTargeted: { isDropTargeted = $0 }
+        .task(id: slideshow) {
+            guard slideshow else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                if Task.isCancelled { break }
+                step(1, count: ordered.count)
+            }
+        }
+    }
+
+    /// Segitiga membulat (path vektor ikon tombol, 7.615×9.033).
+    static let triangleIcon = "M 7.074 3.5314 L 1.7913 0.1814 C 1.4313 -0.0466 0.976 -0.0606 0.604 0.1447 C 0.2313 0.3501 0 0.7414 0 1.1667 L 0 7.8661 C 0 8.2914 0.2313 8.6834 0.604 8.8881 C 0.7793 8.9847 0.9733 9.0327 1.1667 9.0327 C 1.384 9.0327 1.6013 8.9721 1.792 8.8514 L 7.074 5.5021 C 7.4133 5.2867 7.6153 4.9187 7.6153 4.5167 C 7.6153 4.1147 7.4127 3.7467 7.074 3.5314 Z"
+
+    private func step(_ delta: Int, count: Int) {
+        guard count > 0 else { return }
+        withAnimation(.snappy) { index = (current + delta + count) % count }
+    }
+
+    /// Slider oranye di sisi kanan bingkai: tutup oranye menunjukkan posisi foto, seret untuk menggulir.
+    private func slider(count: Int) -> some View {
+        let height: CGFloat = 102
+        let thumbY = count > 1 ? (height - 4) * CGFloat(current) / CGFloat(count - 1) : 0
+        return ZStack(alignment: .topLeading) {
+            UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 2, style: .circular)
+                .fill(
+                    LinearGradient(
+                        colors: [fig(1, 0.349, 0.047), fig(1, 0.837, 0.556)],
+                        startPoint: UnitPoint(x: 0.5, y: 0.848), endPoint: UnitPoint(x: 0.5, y: 0.021)
+                    )
+                    .shadow(.inner(color: fig(0.434, 0.153, 0.002, 0.25), radius: 1.5, y: -6))
+                    .shadow(.inner(color: fig(1, 1, 1, 0.25), radius: 2, y: -3))
+                )
+                .overlay(
+                    UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 2, style: .circular)
+                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
+                )
+                .frame(width: 15, height: height)
+            // Rectangle 20 — bayangan tipis di tepi kiri.
+            Rectangle()
+                .fill(Color.black.opacity(0.08).shadow(.inner(color: fig(0.434, 0.153, 0.002, 0.25), radius: 1.5, y: -6)))
+                .frame(width: 3, height: height)
+            // Rectangle 43 — tutup oranye (penanda posisi).
+            UnevenRoundedRectangle(bottomTrailingRadius: 2, topTrailingRadius: 2, style: .circular)
+                .fill(fig(0.988, 0.362, 0.093))
+                .frame(width: 15, height: 4)
+                .offset(y: thumbY)
+                .animation(.snappy, value: thumbY)
+        }
+        .frame(width: 15, height: height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard count > 1 else { return }
+                    let fraction = min(max(value.location.y / height, 0), 1)
+                    index = Int((fraction * CGFloat(count - 1)).rounded())
+                }
+        )
+        .help(count > 1 ? "Geser untuk menelusuri foto (\(current + 1)/\(count))" : "Galeri")
     }
 
     @MainActor
@@ -637,6 +852,69 @@ struct PhotodumpWidget: View {
             modelContext.insert(GalleryPhoto(imageData: prepared.full, thumbnailData: prepared.thumb))
         }
         index = 0
+    }
+}
+
+/// Tombol bulat photodump — gradien gelap (atau oranye) dengan inner shadow & bayangan (Rectangle 16/17).
+private struct PhotoButton<Icon: View>: View {
+    let size: CGSize
+    let orange: Bool
+    let help: String
+    let action: () -> Void
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        Button(action: action) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: orange
+                                ? [fig(0.511, 0.214, 0.106), fig(1, 0.349, 0.047)]
+                                : [fig(0, 0, 0), fig(0.279, 0.279, 0.279)],
+                            startPoint: UnitPoint(x: 0.5, y: 0.848), endPoint: UnitPoint(x: 0.5, y: 0.021)
+                        )
+                        .shadow(.inner(color: orange ? fig(0.95, 0.794, 0.525, 0.25) : fig(0.333, 0.308, 0.295, 0.25), radius: 1.5, y: -6))
+                        .shadow(.inner(color: fig(1, 1, 1, 0.25), radius: 2, y: -3))
+                    )
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
+                    .shadow(color: fig(1, 0.406, 0.363, 0.05), radius: 7, y: 5)
+                    .frame(width: size.width, height: size.height)
+                icon()
+                    .frame(width: 12, height: 12)
+                    .offset(x: (size.width - 12) / 2 + (size.width == 31 ? -0.5 : 0), y: 10)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+/// Ikon loop tombol oranye — 6 path vektor (stroke 1 pt, gradien putih → #BABABA).
+private struct LoopIcon: View {
+    private static let parts: [(String, CGPoint)] = [
+        ("M 2.2347 0 L 1.9627 1.9633 L 0 1.692", CGPoint(x: 8.517, y: 2.203)),
+        ("M 0 1.8187 C 0.2767 1.26 0.4473 0.6447 0.4893 0", CGPoint(x: 10.334, y: 6.322)),
+        ("M 0 0.9467 C 0.624 0.742 1.1867 0.4167 1.664 0", CGPoint(x: 7.51, y: 9.645)),
+        ("M 0.9327 1.636 C 0.524 1.1653 0.2033 0.6127 0 0", CGPoint(x: 1.415, y: 7.53)),
+        ("M 1.8493 0.4953 C 1.194 0.4553 0.5673 0.282 0 0", CGPoint(x: 3.85, y: 10.329)),
+        ("M 0 4.4893 C 0.1767 1.9807 2.2673 0 4.8213 0 C 6.842 0 8.5727 1.24 9.2947 3", CGPoint(x: 1.179, y: 1.167))
+    ]
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(0..<Self.parts.count, id: \.self) { index in
+                FigmaPath(data: Self.parts[index].0, offset: Self.parts[index].1)
+                    .stroke(
+                        LinearGradient(colors: [fig(1, 1, 1), fig(0.727, 0.727, 0.727)], startPoint: .top, endPoint: .bottom),
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round)
+                    )
+            }
+        }
+        .frame(width: 12, height: 12)
     }
 }
 
@@ -653,6 +931,183 @@ private struct GlareBand: View {
         }
         .fill(LinearGradient(colors: [fig(1, 1, 1), fig(0.247, 0.247, 0.247, 0)], startPoint: .top, endPoint: .bottom))
         .opacity(0.1)
+    }
+}
+
+// MARK: - Calendar
+
+/// Widget kalender — perangkat abu dengan panel hitam→oranye (jam, hari, cuaca, tanggal)
+/// dan daftar acara Google Calendar di sisi kanan. Origin = (-3, 25) pada frame desain.
+struct CalendarDeviceWidget: View {
+    @EnvironmentObject private var calendar: GoogleCalendarService
+    @EnvironmentObject private var weather: WeatherService
+    @Environment(\.openURL) private var openURL
+
+    private var events: [CalendarEvent] {
+        calendar.upcomingEvents.filter { $0.end > Date() }.prefix(4).map { $0 }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // Badan bawah (ketebalan) — Rectangle 20.
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(fig(0.851, 0.851, 0.851))
+                .emeraldDropShadow()
+                .place(40, 51, 405, 222)
+            // Badan atas — Rectangle 21.
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(fig(0.851, 0.851, 0.851))
+                .emeraldDropShadow()
+                .place(40, 35, 405, 222)
+
+            // "Kaki" kecil di sisi bawah — Rectangle 45/47/46.
+            ForEach([CGFloat(64), 95, 393], id: \.self) { x in
+                Capsule()
+                    .fill(fig(0.851, 0.851, 0.851).shadow(.inner(color: .black.opacity(0.15), radius: 1.5, y: 2)))
+                    .place(x, 260, 28, 9)
+            }
+
+            panel.offset(x: 44, y: 39)
+
+            // Daftar acara — Frame 22 + Rectangle 44.
+            VStack(alignment: .leading, spacing: 6) {
+                if !calendar.isSignedIn {
+                    eventRow(title: calendar.isConfigured ? "Connect Google" : "Google belum diatur", time: "") {
+                        Task { await calendar.signIn() }
+                    }
+                } else if events.isEmpty {
+                    eventRow(title: "No events", time: "") { openDeskboard(.calendar) }
+                } else {
+                    ForEach(events) { event in
+                        eventRow(title: event.title, time: timeLabel(event)) {
+                            if let link = event.link, let url = URL(string: link) { openURL(url) }
+                        }
+                    }
+                }
+            }
+            .frame(width: 172, alignment: .topLeading)
+            .offset(x: 261, y: 48)
+
+            StickerLabel(text: "calendar", colors: [fig(0.627, 0.638, 0), fig(1, 0.635, 0.269)], angle: -3.39)
+                .frame(width: 100.6, height: 35.8)
+                .offset(x: 206, y: 12)
+        }
+        .frame(width: EmeraldDesign.calendarSize.width, height: EmeraldDesign.calendarSize.height, alignment: .topLeading)
+        .onAppear { weather.refreshIfNeeded() }
+    }
+
+    /// Panel kiri — Rectangle 41/42 (gradien hitam → oranye, dua inner shadow) + teks overlay.
+    private var panel: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: 0.4065),
+                                .init(color: fig(0.7, 0.244, 0.033), location: 1)
+                            ],
+                            startPoint: .bottom, endPoint: .top
+                        )
+                        .shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4))
+                        .shadow(.inner(color: .black.opacity(0.25), radius: 7, y: 4))
+                    )
+                    .frame(width: 204, height: 214)
+
+                // Cuaca (blend overlay) — Frame ikon awan, "cloudy", "29°C".
+                Group {
+                    weatherIcon.offset(x: 10, y: 14)
+                    Text(weather.condition ?? (weather.isAuthorized ? "…" : "weather"))
+                        .font(.system(size: 14.53, weight: .semibold))
+                        .tracking(-0.58)
+                        .offset(x: 10, y: 25)
+                    Text(weather.temperature.map { "\(Int($0.rounded()))°C" } ?? "--°C")
+                        .font(.system(size: 14.53, weight: .semibold))
+                        .tracking(-0.58)
+                        .offset(x: 10, y: 40)
+                    // Jam & hari — rata kanan.
+                    VStack(alignment: .trailing, spacing: -9) {
+                        Text(Fmt.time(context.date))
+                        Text(Fmt.date(context.date, "EEE", locale: Fmt.english).lowercased())
+                    }
+                    .font(.system(size: 24.53, weight: .semibold))
+                    .tracking(-0.98)
+                    .frame(width: 100, alignment: .trailing)
+                    .offset(x: 95, y: 10)
+                }
+                .foregroundStyle(.white)
+                .blendMode(.overlay)
+
+                // Tanggal besar — "02" & "DEC".
+                Text(Fmt.date(context.date, "dd", locale: Fmt.english))
+                    .font(.system(size: 64.59, weight: .bold))
+                    .tracking(-3.23)
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .offset(x: 6, y: 104)
+                Text(Fmt.date(context.date, "MMM", locale: Fmt.english).uppercased())
+                    .font(.system(size: 37.26, weight: .bold))
+                    .tracking(-1.86)
+                    .foregroundStyle(fig(0.352, 0.352, 0.352))
+                    .fixedSize()
+                    .offset(x: 10, y: 165)
+            }
+            .frame(width: 204, height: 214, alignment: .topLeading)
+            .compositingGroup()
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture { weather.refreshIfNeeded(force: true) }
+        .help(weather.isAuthorized ? "Klik untuk memperbarui cuaca" : "Klik untuk mengizinkan lokasi (cuaca)")
+    }
+
+    @ViewBuilder
+    private var weatherIcon: some View {
+        if weather.symbol == "cloud.fill" {
+            // Ikon awan asli dari desain (path vektor Figma).
+            FigmaPath(data: "M 10.2323 3.3647 C 9.047 2.8964 7.55 3.1111 6.3185 4.1967 C 6.513 3.2083 8.0972 1.949 9.7392 2.0284 C 9.0291 0.8143 7.7162 0 6.2439 0 C 4 0 2.1753 1.8317 2.1753 4.0833 C 2.1753 4.1806 2.1792 4.2778 2.1878 4.3766 C 0.9083 4.7017 -0.0281 5.8808 0.0006 7.2598 C 0.017 8.0376 0.3343 8.7617 0.8935 9.3007 C 1.438 9.8249 2.1481 10.1111 2.8885 10.1111 L 8.956 10.1111 C 10.8794 10.1111 12.4435 8.5416 12.4435 6.6103 C 12.4412 5.1644 11.5639 3.8912 10.2323 3.3647 Z", offset: CGPoint(x: 0.779, y: 1.556))
+                .fill(Color.white)
+                .frame(width: 14, height: 14)
+        } else {
+            Image(systemName: weather.symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 14, height: 14)
+        }
+    }
+
+    private func eventRow(title: String, time: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(-0.48)
+                    .foregroundStyle(.black)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(time)
+                    .font(.system(size: 10))
+                    .tracking(-0.4)
+                    .foregroundStyle(fig(0.307, 0.307, 0.307))
+            }
+            .padding(12)
+            .frame(width: 172, height: 39)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(alignment: .topLeading) {
+                UnevenRoundedRectangle(bottomTrailingRadius: 10, topTrailingRadius: 10, style: .circular)
+                    .fill(fig(1, 0.404, 0.067))
+                    .frame(width: 4, height: 20)
+                    .offset(y: 10)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func timeLabel(_ event: CalendarEvent) -> String {
+        if event.isAllDay { return "all day" }
+        if Calendar.current.isDateInToday(event.start) { return Fmt.time(event.start) }
+        return Fmt.date(event.start, "EEE HH:mm", locale: Fmt.english).lowercased()
     }
 }
 

@@ -41,6 +41,7 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-only: true
+        com.apple.security.personal-information.location: true
         com.apple.security.application-groups:
           - $(APP_GROUP_ID)
         keychain-access-groups:
@@ -54,6 +55,8 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHumanReadableCopyright: Deskboard
+        NSLocationUsageDescription: Deskboard memakai lokasimu untuk menampilkan cuaca di widget kalender.
+        NSLocationWhenInUseUsageDescription: Deskboard memakai lokasimu untuk menampilkan cuaca di widget kalender.
         AppGroupID: $(APP_GROUP_ID)
         GIDClientID: $(GOOGLE_CLIENT_ID)
         CFBundleURLTypes:

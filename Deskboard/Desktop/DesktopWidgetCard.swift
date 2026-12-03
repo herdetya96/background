@@ -10,7 +10,7 @@ struct DesktopWidgetCard: View {
     var body: some View {
         switch kind {
         case .clock: ClockDesktopWidget()
-        case .agenda: AgendaDesktopWidget()
+        case .agenda: CalendarDeviceWidget()
         case .todo: TaskboardWidget()
         case .pomodoro: PomodoroDialWidget()
         case .focus: FocusDesktopWidget()
